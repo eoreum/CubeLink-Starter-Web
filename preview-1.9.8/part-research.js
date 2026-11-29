@@ -30,7 +30,26 @@ export async function readPublicPartSource(repo,request=fetch){
  const bytes=Uint8Array.from(atob(data.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
  const raw=new TextDecoder().decode(bytes);return {...extractReadmeEvidence(raw),profile:derivePartProfile(raw)};
 }
-export function initResearch(review=()=>{}){
+// Name/repository pairs from https://downloads.arduino.cc/libraries/library_index.json.gz
+let indexRequest;
+async function libraryMatches(query) {
+ const modelWords = query.match(/[a-z0-9]+(?:-[a-z0-9]+)*/gi) || [];
+ const models = modelWords.filter(word=>/[a-z]/i.test(word) && /[0-9]/.test(word));
+ if (!models.length) return [];
+ indexRequest ??= fetch(new URL('./arduino-library-sources.json',import.meta.url)).then(response=>{
+  if (!response.ok) throw Error('index');
+  return response.json();
+ }).catch(()=>{ indexRequest=undefined; return []; });
+ const normalize=s=>s.toLowerCase().replace(/-/g,'');
+ const rows=await indexRequest;
+ return rows.filter(([title])=>{
+  const words=(title.match(/[a-z0-9]+(?:-[a-z0-9]+)*/gi)||[]).map(normalize);
+  return models.every(model=>words.includes(normalize(model)));
+ }).sort(([a],[b])=>a.length-b.length).slice(0,8).map(([title,repo])=>({
+  name:repo,source:'https://github.com/'+repo,spec:'Arduino 라이브러리 목록 · '+title
+ }));
+}
+export function initResearch(review=()=>{},showMatches=()=>0){
  const $=id=>document.getElementById(id),query=$('catalogQuery'),model=$('researchModel'),find=$('researchFind'),status=$('researchStatus'),box=$('researchResults');
  if(model)model.value='free';
  const cache = new Map();
@@ -61,11 +80,14 @@ export function initResearch(review=()=>{}){
    link.target='_blank';link.rel='noopener noreferrer';link.textContent=label;
    const row=document.createElement('p');row.append(link);box.append(row);
   }
-  const button=document.createElement('button');button.type='button';button.textContent='공개 자료 다시 검색';
+  const localMatches=showMatches();
+  const button=document.createElement('button');button.type='button';button.textContent=localMatches?'공개 자료도 검색':'공개 자료 다시 검색';
   const showSources=async(refresh)=>{
    const seq=generation;button.disabled=true;find.disabled=true;while(box.children.length>3){box.lastElementChild.remove()}status.textContent='공개 자료 검색 중…';
    try{
-    const matches=await sources(name,refresh);if(seq!==generation)return;
+    const indexed=await libraryMatches(name);if(seq!==generation)return;
+    const matches=indexed.length && !refresh ? indexed : await sources(name,refresh);
+    if(seq!==generation)return;
     status.textContent=matches.length?'검색된 자료 후보입니다. 제품과 일치하는지 확인한 뒤 자료를 가져오세요.':'공개 자료 후보가 없습니다. 제품의 정확한 모델명으로 다시 검색하세요.';
     for(const p of matches){
      const row=document.createElement('section'),label=document.createElement('strong'),description=document.createElement('p'),link=document.createElement('a'),add=document.createElement('button');
@@ -73,10 +95,12 @@ export function initResearch(review=()=>{}){
       const info=await readPublicPartSource(p.name);if(current!==generation)return;
       const spec=[p.spec,info.evidence,info.mentions.length?'단자 언급 후보 (미확인): '+info.mentions.join(', '):'',info.libraries.length?'헤더 후보 (설치 여부 미확인): '+info.libraries.join(', '):''].filter(Boolean).join('\n').slice(0,4000);
       review({name:name.slice(0,40),source:p.source,spec,profile:info.profile});
-     }catch(e){if(current===generation){status.textContent=e.message;review({name:name.slice(0,40),source:p.source,spec:p.spec})}}finally{add.disabled=false}};row.append(label,description,link,' ',add);box.append(row);
+     }catch(e){if(current===generation)status.textContent=e.message+' 원문 확인 또는 다른 자료 후보를 선택하세요.';}finally{add.disabled=false}};row.append(label,description,link,' ',add);box.append(row);
     }
    }catch(e){if(seq===generation)status.textContent=e.message}finally{button.disabled=false;if(seq===generation)find.disabled=false}
-  };button.onclick=()=>showSources(true);box.append(button);await showSources(false);
+  };button.onclick=()=>showSources(true);box.append(button);
+  if(localMatches) status.textContent='목록에서 부품을 선택해 블록을 여세요. 사양 확인이 필요한 모델은 등록 창이 열립니다.';
+  else await showSources(false);
  }
  find.onclick=search;
  query.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();search()}});

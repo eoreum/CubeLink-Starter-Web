@@ -1,4 +1,4 @@
-import {initParts} from './parts.js?v=model-search4';
+import {initParts} from './parts.js?v=apply5';
 import {LiveChannel,LiveRunner} from './live-runner.js?v=single-if1';
 import {boards,pins,key,errors,warnings,generate,Simulation,examples,blockCount,walkProject} from './engine.js?v=single-if1';
 import {registerBlocks,toModel,fromModel,connectedIds,orphanCount,toolbox} from './block-editor.js?v=single-if1';

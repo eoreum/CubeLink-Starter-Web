@@ -48,7 +48,9 @@ jobs:
         shell: pwsh
         run: |
           $exe=Get-ChildItem out/*.exe
-          $p=Start-Process $exe.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          $p=Start-Process $exe.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru
+          # Wait for setup itself. The auto-started bridge stays running.
+          if(-not $p.WaitForExit(180000)){throw 'Installer did not exit in three minutes'}
           if($p.ExitCode){throw "Setup exit $($p.ExitCode)"}
           $base='http://127.0.0.1:32145'
           $h=@{Origin='https://eoreum.github.io'}

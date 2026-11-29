@@ -1,4 +1,4 @@
-import {errors,key,walkProject} from './engine.js?v=dual1';
+import {errors,key,walkProject} from './engine.js?v=single-if1';
 export const LIVE_VERSION='1.2.0';
 export function liveIssues(project){
  const issues=errors(project);
@@ -64,7 +64,7 @@ export class LiveRunner{
   case 'changeVariable':this.variables[node.name]=(this.variables[node.name]??0)+node.delta;break;
   case 'printText':this.log(String(node.text));break;
   case 'printValue':this.log(String(await this.eval(node.value)));break;
-  case 'if':await this.execute(await this.eval(node.condition)?node.then:node.else);break;
+  case 'if':await this.execute(await this.eval(node.condition)?node.then:(node.else??[]));break;
   default:throw Error('지원하지 않는 라이브 블록: '+node.type);
  }} }
  async run(){

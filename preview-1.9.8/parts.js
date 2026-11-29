@@ -1,6 +1,6 @@
 import {moduleTypes,validateModuleMap} from './module-pinmap.js?v=expansion1';
-import {matchDocumented} from './part-catalog.js?v=1';
-import {initResearch} from './part-research.js?v=model-search4';
+import {matchDocumented,matchesPart} from './part-catalog.js?v=apply5';
+import {initResearch} from './part-research.js?v=apply5';
 import {terminalNames,drawRegistered} from './part-schema.js';
 import {pins,pwmPins,key,walkProject} from './engine.js?v=tb-driver1';
 export const types={
@@ -133,39 +133,55 @@ export function initParts({getProject,getWorkspace,baseToolbox,onPartsChanged=()
   const mapping=$('mapEnabled').checked?validateModuleMap(type,draftPins,{power:$('mapPower').value.trim(),ground:$('mapGround').value.trim(),signal:$('mapSignal').value.trim(),supply:'5V'}):undefined;
   if(mapping&&(!$('manualConfirmed').checked||!draftUrl||!draftSpec))throw Error('실제 5V 호환 및 단자 역할을 먼저 확인하세요.');
   $('partStatus').textContent=register($('partName').value.trim(),type,draftUrl,draftSpec,draftPins,mapping);clearMap();
+  if(type!=='custom')openBlocks({name:$('partName').value.trim(),type});
+  showMatches();
   $('partName').value='';draftUrl='';draftSpec='';draftPins=[];$('manualConfirmed').checked=false;
  }catch(e){$('partStatus').textContent=e.message}};
  const catalog=[
   {name:'TB6612FNG',type:'tb6612',aliases:'도시바 듀얼 DC 모터 드라이버',source:'https://learn.sparkfun.com/tutorials/tb6612fng-hookup-guide/board-overview',spec:'SparkFun 모듈 기준. VM 모터 전원, VCC 로직 전원, 공통 GND. STBY가 HIGH일 때 두 채널을 구동합니다.',terminals:['VM','VCC','GND','STBY','PWMA','AIN1','AIN2','A01','A02','PWMB','BIN1','BIN2','B01','B02']},
   ...Object.entries(types).filter(([type])=>!['custom','tb6612'].includes(type)).map(([type,t])=>({name:t.label,type,aliases:({led:'발광 다이오드 light emitting diode',button:'스위치 택트 푸시버튼 push button',analog:'아날로그 센서 출력 AO',pot:'B10K 10K potentiometer 포텐셔미터 가변 저항',ldr:'LDR CDS 조도 광저항',pir:'HC-SR501 HCSR501 인체 감지 PIR',tilt:'기울기 경사 스위치 tilt',sound:'KY-038 KY-037 소리 음향 센서',temperature:'TMP36 온도 temperature',dht:'DHT11 온습도 temperature humidity',servo:'SG90 MG90S 서보 servo',motor:'L298N L298 DC모터 모터드라이버 motor driver',ultrasonic:'HC-SR04 HCSR04 초음파 거리센서 ultrasonic'})[type]||''}))
  ];
- const normalize=value=>value.toLowerCase().replace(/[\s-]/g,'');
+ function openBlocks(part) {
+  const toolbox=getWorkspace().getToolbox();
+  const category=part.type==='tb6612'?'DC 모터 (TB6612FNG)':part.name;
+  const item=toolbox.getToolboxItems().find(item=>item.getName?.()===category);
+  if (!item) return;
+  for (const id of ['partDialog','aiMakerDialog']) if ($(id).open) $(id).close();
+  if(toolbox.getSelectedItem()!==item) toolbox.setSelectedItem(item);
+ }
  function showMatches(){
-  const query=normalize($('catalogQuery').value);
-  const imported=query?shared.filter(p=>normalize(p.name).includes(query)||query.includes(normalize(p.name))).map(p=>({...p,model:p.name})):[];const documented=[...imported,...matchDocumented($('catalogQuery').value).filter(p=>!imported.some(i=>i.name===p.name))];const matches=[...documented,...catalog.filter(p=>normalize(p.name+' '+(p.aliases||'')).includes(query)&&!documented.some(d=>d.type===p.type))];
+  const query=$('catalogQuery').value.trim();
+  const imported=shared.filter(p=>matchesPart(query,p.name)).map(p=>({...p,model:p.name}));
+  const documented=[...imported,...matchDocumented(query).filter(p=>!imported.some(i=>i.name===p.name))];
+  const candidates=[...documented,...catalog.filter(p=>(!query||matchesPart(query,p.name+' '+(p.aliases||'')))&&!documented.some(d=>d.type===p.type))];
+  const saved=list().filter(p=>p.type!=='custom' && matchesPart(query,p.name));
+  const matches=[...saved,...candidates.filter(p=>!saved.some(item=>item.name===p.name && item.type===p.type))];
   const box=$('catalogResults');
   box.replaceChildren();
   $('catalogStatus').textContent=matches.length?'':'기본 목록에 없는 부품입니다. ‘부품 찾기’를 누르면 공개 자료를 자동 검색합니다.';
   for(const p of matches){
    const button=document.createElement('button');
    button.type='button';
-   button.textContent=p.name+(p.model?' · 사양 불러오기':' 추가')+' · '+(p.type==='custom'?'단자도만 지원':'블록 지원');
+   const existing=list().find(item=>item.name===p.name && item.type===p.type);
+   button.textContent=existing && p.type!=='custom' ? p.name+' · 블록 열기' : p.name+(p.model?' · 사양 불러오기':' 추가')+' · '+(p.type==='custom'?'단자도만 지원':'블록 지원');
    button.onclick=()=>{
+    if(existing && p.type!=='custom'){if(getProject().mission!=='free')$('freeMode').click();openBlocks(existing);return}
     if(p.model){
      $('manualPartOpen').click();$('partName').value=p.name;$('partType').value=p.type;$('manualSource').value=p.source;$('manualSpec').value=p.spec;$('manualPins').value=p.terminals.join(', ');showMap();if(p.pinMap){$('mapPower').value=p.pinMap.power;$('mapGround').value=p.pinMap.ground;$('mapSignal').value=p.pinMap.signal;$('mapEnabled').checked=true;}$('manualConfirmed').checked=false;return;
     }
     if(getProject().mission!=='free')$('freeMode').click();
     try{
-     $('catalogStatus').textContent=register(p.name,p.type,p.source||'',p.spec||'',p.terminals||[]);
+     $('catalogStatus').textContent=register(p.name,p.type,p.source||'',p.spec||'',p.terminals||[]);openBlocks(p);showMatches();
     }catch(e){$('catalogStatus').textContent=e.message}
    };
    box.append(button);
   }
+  return matches.length;
  }
  initResearch(p=>{
   $('manualPartOpen').click();$('partName').value=p.name;$('manualSource').value=p.source;$('manualSpec').value=p.spec;$('partType').value='custom';
   if(p.profile){const q=p.profile;$('partType').value=q.type;$('manualPins').value=q.terminals.join(', ');$('manualSpec').value=(p.spec+'\n'+q.evidence).slice(0,4000);showMap();$('mapPower').value=q.pinMap.power;$('mapGround').value=q.pinMap.ground;$('mapSignal').value=q.pinMap.signal;$('mapEnabled').checked=true;$('sourceNote').textContent='공개 자료에 명시된 공통 구동 방식과 단자 역할을 자동으로 채웠습니다. 실제 제품과 일치하면 확인 후 등록하세요.';}else $('sourceNote').textContent='자동 분류에 필요한 명시적 사양이 부족합니다. 임의 구동 블록을 생성하지 않습니다.';
- });
+ },showMatches);
  $('catalogQuery').oninput=showMatches;
  showMatches();
  refresh.getRegistered=()=>list();

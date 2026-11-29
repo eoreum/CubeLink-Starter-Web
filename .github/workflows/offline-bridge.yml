@@ -1,0 +1,83 @@
+name: Build offline Starter bridge
+on:
+  pull_request:
+    paths: ['preview-1.9.8/bridge-windows/**', '.github/workflows/offline-bridge.yml']
+  push:
+    branches: [main]
+    paths: ['preview-1.9.8/bridge-windows/**', '.github/workflows/offline-bridge.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Build per-user installer with offline AVR tools
+        working-directory: preview-1.9.8/bridge-windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=New-Item -ItemType Directory payload
+          New-Item -ItemType Directory payload/tools,payload/user,payload/data,payload/licenses | Out-Null
+          Copy-Item (Get-Command node.exe).Source payload/node.exe
+          $nodeVersion = node -p process.version
+          Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$nodeVersion/LICENSE" -OutFile payload/licenses/Node-LICENSE.txt
+          Invoke-WebRequest 'https://raw.githubusercontent.com/arduino/arduino-cli/master/LICENSE.txt' -OutFile payload/licenses/Arduino-CLI-LICENSE.txt
+          Copy-Item (Get-Command arduino-cli.exe).Source payload/tools/arduino-cli.exe
+          Copy-Item ../bridge/server.mjs,../bridge/probe-firmware.ps1,../bridge/firmware $root -Recurse
+          $env:ARDUINO_DIRECTORIES_DATA="$root/data"
+          $env:ARDUINO_DIRECTORIES_USER="$root/user"
+          $env:ARDUINO_DIRECTORIES_DOWNLOADS="$env:RUNNER_TEMP/avr-downloads"
+          for($i=0;$i -lt 3;$i++){arduino-cli core update-index; if($LASTEXITCODE -eq 0){break}; Start-Sleep -Seconds 3}
+          arduino-cli core install arduino:avr
+          if($LASTEXITCODE){throw 'AVR tools failed'}
+          arduino-cli lib install 'Servo' 'DHT sensor library' 'Adafruit Unified Sensor'
+          if($LASTEXITCODE){throw 'Libraries failed'}
+          Remove-Item payload/data/inventory.yaml -ErrorAction SilentlyContinue
+          & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /reference:System.Windows.Forms.dll /out:payload/CubeLinkBridge.exe Launcher.cs
+          if($LASTEXITCODE){throw 'Launcher build failed'}
+          & "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe" installer.iss
+          if($LASTEXITCODE){throw 'Installer build failed'}
+      - name: Install in clean location and compile through bridge
+        working-directory: preview-1.9.8/bridge-windows
+        shell: pwsh
+        run: |
+          $exe=Get-ChildItem out/*.exe
+          $p=Start-Process $exe.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru
+          # Wait for setup itself. The auto-started bridge stays running.
+          if(-not $p.WaitForExit(180000)){throw 'Installer did not exit in three minutes'}
+          if($p.ExitCode){throw "Setup exit $($p.ExitCode)"}
+          $base='http://127.0.0.1:32145'
+          $h=@{Origin='https://eoreum.github.io'}
+          for($i=0;$i -lt 30;$i++){try{$health=Invoke-RestMethod "$base/health" -Headers $h; if($health.cliAvailable){break}}catch{}; Start-Sleep -Seconds 1}
+          if(-not $health.cliAvailable){throw 'Auto-start failed'}
+          $h['X-CubeLink-Token']=(Invoke-RestMethod "$base/session" -Headers $h).token
+          $body=@{profile='uno';source="#include <Servo.h>`nServo s; void setup(){s.attach(9);} void loop(){}"} | ConvertTo-Json
+          $result=Invoke-RestMethod "$base/compile" -Method Post -Headers $h -Body $body -ContentType application/json
+          if(-not $result.ok){throw 'Offline compile failed'}
+          (Get-FileHash $exe).Hash | Set-Content out/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Offline-Bridge-1.3.2-x64
+          path: preview-1.9.8/bridge-windows/out/
+          compression-level: 0
+  publish:
+    if: github.event_name == 'push'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Offline-Bridge-1.3.2-x64
+          path: out
+      - name: Publish verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create bridge-offline-1.3.2 out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CubeLink Starter Bridge 1.3.2 · Windows" --notes "Per-user offline bridge for the Starter web preview." --prerelease

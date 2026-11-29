@@ -2,7 +2,11 @@ import {derivePartProfile} from './part-expansion.js';
 export async function publicPartSources(name,request=fetch){
  const term=String(name).trim().replace(/[^\p{L}\p{N} _.-]/gu,' ').slice(0,100).trim();
  if(!term)return [];
- const url='https://api.github.com/search/repositories?'+new URLSearchParams({q:term+' Arduino in:name,description,readme',per_page:'5'});
+ // Keep English qualifiers (board variants, interfaces) when removing Korean descriptions.
+ const latinWords = term.match(/[A-Za-z0-9][A-Za-z0-9_.-]*/g) || [];
+ const hasModel = latinWords.some(word => /[A-Za-z]/.test(word) && /[0-9]/.test(word));
+ const searchTerm = /[가-힣]/.test(term) && hasModel ? latinWords.join(' ') : term;
+ const url='https://api.github.com/search/repositories?'+new URLSearchParams({q:searchTerm+' Arduino in:name,description,readme',per_page:'5'});
  const response=await request(url,{credentials:'omit',signal:AbortSignal.timeout(10000),headers:{Accept:'application/vnd.github+json'}});
  if(!response.ok)throw Error([403,429].includes(response.status)?'공개 검색 요청 한도에 도달했습니다. 아래 일반 검색을 이용하세요.':'공개 자료 검색에 실패했습니다.');
  const data=await response.json();
@@ -29,6 +33,21 @@ export async function readPublicPartSource(repo,request=fetch){
 export function initResearch(review=()=>{}){
  const $=id=>document.getElementById(id),query=$('catalogQuery'),model=$('researchModel'),find=$('researchFind'),status=$('researchStatus'),box=$('researchResults');
  if(model)model.value='free';
+ const cache = new Map();
+ const pending = new Map();
+ async function sources(name, refresh) {
+  const key = name.toLowerCase();
+  if (pending.has(key)) return pending.get(key);
+  const saved = cache.get(key);
+  if (!refresh && saved && Date.now() < saved.expires) return saved.matches;
+  const lookup = publicPartSources(name).then(matches => {
+   if (cache.size >= 50) cache.delete(cache.keys().next().value);
+   cache.set(key, {matches, expires: Date.now() + 300000});
+   return matches;
+  }).finally(() => pending.delete(key));
+  pending.set(key, lookup);
+  return lookup;
+ }
  let generation=0;function reset(){generation++;box.replaceChildren();status.textContent='';find.disabled=false}
  query.addEventListener('input',reset);
  async function search(){
@@ -43,10 +62,10 @@ export function initResearch(review=()=>{}){
    const row=document.createElement('p');row.append(link);box.append(row);
   }
   const button=document.createElement('button');button.type='button';button.textContent='공개 자료 다시 검색';
-  button.onclick=async()=>{
+  const showSources=async(refresh)=>{
    const seq=generation;button.disabled=true;find.disabled=true;while(box.children.length>3){box.lastElementChild.remove()}status.textContent='공개 자료 검색 중…';
    try{
-    const matches=await publicPartSources(name);if(seq!==generation)return;
+    const matches=await sources(name,refresh);if(seq!==generation)return;
     status.textContent=matches.length?'검색된 자료 후보입니다. 제품과 일치하는지 확인한 뒤 자료를 가져오세요.':'공개 자료 후보가 없습니다. 제품의 정확한 모델명으로 다시 검색하세요.';
     for(const p of matches){
      const row=document.createElement('section'),label=document.createElement('strong'),description=document.createElement('p'),link=document.createElement('a'),add=document.createElement('button');
@@ -57,7 +76,7 @@ export function initResearch(review=()=>{}){
      }catch(e){if(current===generation){status.textContent=e.message;review({name:name.slice(0,40),source:p.source,spec:p.spec})}}finally{add.disabled=false}};row.append(label,description,link,' ',add);box.append(row);
     }
    }catch(e){if(seq===generation)status.textContent=e.message}finally{button.disabled=false;if(seq===generation)find.disabled=false}
-  };box.append(button);await button.onclick();
+  };button.onclick=()=>showSources(true);box.append(button);await showSources(false);
  }
  find.onclick=search;
  query.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();search()}});

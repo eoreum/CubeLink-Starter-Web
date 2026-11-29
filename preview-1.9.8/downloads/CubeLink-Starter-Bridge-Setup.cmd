@@ -8,8 +8,8 @@ powershell.exe -NoProfile -Command ^
   "try {" ^
   "  [void](New-Item -ItemType Directory -Path $tempDir);" ^
   "  $zip = Join-Path $tempDir 'bridge.zip';" ^
-  "  Invoke-WebRequest -UseBasicParsing -Uri 'https://eoreum.github.io/CubeLink-Starter-Web/preview-1.9.8/downloads/CubeLink-Starter-Bridge-Windows-1.3.1.zip' -OutFile $zip;" ^
-  "  if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne '72cd6edfcf14d16e24f30ba9d4eacf83bc94e66b59987b5e00863247cdbc5d40') { throw 'Bridge package verification failed.' };" ^
+  "  Invoke-WebRequest -UseBasicParsing -Uri 'https://eoreum.github.io/CubeLink-Starter-Web/preview-1.9.8/downloads/CubeLink-Starter-Bridge-Windows-1.3.1-setup2.zip' -OutFile $zip;" ^
+  "  if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne '3fee096303e7a2f502e9bcecd0596a8e969114b438a9b978b36731b674815149') { throw 'Bridge package verification failed.' };" ^
   "  $files = Join-Path $tempDir 'files'; Expand-Archive -LiteralPath $zip -DestinationPath $files;" ^
   "  $setup = Join-Path $files 'setup-bridge.ps1';" ^
   "  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $setup;" ^

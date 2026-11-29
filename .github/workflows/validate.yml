@@ -29,3 +29,20 @@ jobs:
           arduino-cli core install arduino:avr
           arduino-cli lib install "DHT sensor library" "Adafruit Unified Sensor"
       - run: arduino-cli compile --fqbn '${{ matrix.fqbn }}' bridge/firmware/CubeLinkStarterLive
+  bridge-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install packaged preview bridge and verify local service
+        shell: powershell
+        run: |
+          $pkg = 'preview-1.9.8/downloads/CubeLink-Starter-Bridge-Windows-1.3.1-setup2.zip'
+          $cmd = Get-Content 'preview-1.9.8/downloads/CubeLink-Starter-Bridge-Setup.cmd' -Raw
+          if (-not $cmd.Contains((Get-FileHash $pkg).Hash.ToLowerInvariant())) { throw 'Package hash mismatch' }
+          $stage = Join-Path $env:RUNNER_TEMP 'bridge-installer'
+          Expand-Archive $pkg $stage
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stage 'setup-bridge.ps1')
+          if ($LASTEXITCODE -ne 0) { throw 'Installer failed' }
+          $health = Invoke-RestMethod 'http://127.0.0.1:32145/health' -Headers @{Origin='https://eoreum.github.io'}
+          if (-not ($health.ok -and $health.cliAvailable)) { throw 'Bridge health failed' }

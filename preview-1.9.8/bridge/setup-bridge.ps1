@@ -61,10 +61,31 @@ try {
   $cli = Join-Path $toolsRoot 'arduino-cli.exe'
   if (-not (Test-Path -LiteralPath $cli)) { throw 'arduino-cli.exe 압축 해제에 실패했습니다.' }
   Write-Host 'Arduino AVR 보드 지원을 설치합니다...'
-  & $cli core update-index
-  if ($LASTEXITCODE -ne 0) { throw '보드 목록 갱신에 실패했습니다.' }
+  $logDir = Join-Path $bridgeRoot 'logs'
+  New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+  $logFile = Join-Path $logDir 'setup-index.log'
+  $indexReady = $false
+  for ($attempt = 1; $attempt -le 3; $attempt++) {
+    Write-Host "Arduino board index: attempt $attempt of 3"
+    $stdout = Join-Path $downloadRoot "index-$attempt.stdout"
+    $stderr = Join-Path $downloadRoot "index-$attempt.stderr"
+    $proc = Start-Process -FilePath $cli -ArgumentList 'core','update-index','--log' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $header = "$(Get-Date -Format s) core update-index attempt $attempt, exit $($proc.ExitCode)"
+    Add-Content -LiteralPath $logFile -Value $header -Encoding UTF8
+    foreach ($stream in @($stdout,$stderr)) {
+      Get-Content -LiteralPath $stream | ForEach-Object {
+        Write-Host $_
+        Add-Content -LiteralPath $logFile -Value $_ -Encoding UTF8
+      }
+    }
+    if ($proc.ExitCode -eq 0) { $indexReady = $true; break }
+    if ($attempt -lt 3) { Start-Sleep -Seconds (3 * $attempt) }
+  }
+  if (-not $indexReady) {
+    Write-Warning "Index refresh failed. Trying AVR installation with the available index. Log: $logFile"
+  }
   & $cli core install arduino:avr
-  if ($LASTEXITCODE -ne 0) { throw 'Arduino AVR 코어 설치에 실패했습니다.' }
+  if ($LASTEXITCODE -ne 0) { throw "AVR 보드 지원 설치 실패. 보드 목록 갱신 기록: $logFile" }
   Write-Host 'DHT11 수업용 라이브러리를 설치합니다...'
   & $cli lib install 'DHT sensor library'
   if ($LASTEXITCODE -ne 0) { throw 'DHT sensor library 설치에 실패했습니다.' }

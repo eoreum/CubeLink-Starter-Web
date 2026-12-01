@@ -1,4 +1,4 @@
-import {errors,key,walkProject} from './engine.js?v=single-if1';
+import {errors,key,walkProject,standbyPins} from './engine.js?v=tb6612-map1';
 export const LIVE_VERSION='1.2.0';
 export function liveIssues(project){
  const issues=errors(project);
@@ -69,7 +69,7 @@ export class LiveRunner{
  }} }
  async run(){
   this.onState(true);let failure=null;
-  try{const version=await this.request('CL:HELLO');if(version!==`CL:LIVE:${LIVE_VERSION}`)throw Error('라이브 펌웨어를 먼저 검사·설치하세요.');await this.request('CL:RESET');await this.execute(this.project.setup);while(this.active){await this.execute(this.project.loop);await this.pause(10);}}
+  try{const version=await this.request('CL:HELLO');if(version!==`CL:LIVE:${LIVE_VERSION}`)throw Error('라이브 펌웨어를 먼저 검사·설치하세요.');await this.request('CL:RESET');for(const pin of standbyPins(this.project)){const p=key(this.project.board,pin);await this.request('PM,'+p+',OUT');await this.request('DW,'+p+',0');}for(const m of new Map(walkProject(this.project).filter(n=>n.type==='motor'&&n.driver==='TB6612FNG'&&n.stby&&n.stby!=='5V').map(n=>[n.en,n])).values()){await this.request('MT,'+m.en+','+key(this.project.board,m.in1)+','+key(this.project.board,m.in2)+',0,0');}for(const pin of standbyPins(this.project))await this.request('DW,'+key(this.project.board,pin)+',1');await this.execute(this.project.setup);while(this.active){await this.execute(this.project.loop);await this.pause(10);}}
   catch(error){failure=error;throw error;}
   finally{try{await this.request('CL:RESET');}catch(error){this.log('⚠ 정지 응답을 확인하지 못했습니다. 실제 보드와 구동부를 확인하세요.');if(!failure)throw error;}}
  }

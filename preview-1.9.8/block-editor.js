@@ -1,4 +1,4 @@
-import {motorChannels,walkProject,expression,pins,pwmPins,statement} from './engine.js?v=single-if1';
+import {motorChannels,walkProject,expression,pins,pwmPins,statement} from './engine.js?v=tb6612-map1';
 
 const compareFromBlockly={EQ:'==',NEQ:'!=',LT:'<',LTE:'<=',GT:'>',GTE:'>='};
 const compareToBlockly=Object.fromEntries(Object.entries(compareFromBlockly).map(([key,value])=>[value,key]));

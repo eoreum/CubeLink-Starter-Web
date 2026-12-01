@@ -68,8 +68,9 @@ export class LiveRunner{
   default:throw Error('지원하지 않는 라이브 블록: '+node.type);
  }} }
  async run(){
-  this.onState(true);
+  this.onState(true);let failure=null;
   try{const version=await this.request('CL:HELLO');if(version!==`CL:LIVE:${LIVE_VERSION}`)throw Error('라이브 펌웨어를 먼저 검사·설치하세요.');await this.request('CL:RESET');await this.execute(this.project.setup);while(this.active){await this.execute(this.project.loop);await this.pause(10);}}
-  finally{await this.request('CL:RESET');}
+  catch(error){failure=error;throw error;}
+  finally{try{await this.request('CL:RESET');}catch(error){this.log('⚠ 정지 응답을 확인하지 못했습니다. 실제 보드와 구동부를 확인하세요.');if(!failure)throw error;}}
  }
 }

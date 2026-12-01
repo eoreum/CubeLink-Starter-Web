@@ -1,5 +1,5 @@
 import {initParts} from './parts.js?v=apply5';
-import {LiveChannel,LiveRunner} from './live-runner.js?v=bridge-recovery2';
+import {LiveChannel,LiveRunner,LIVE_VERSION,liveIssues} from './live-runner.js?v=bridge-recovery2';
 import {boards,pins,key,errors,warnings,generate,Simulation,examples,blockCount,walkProject} from './engine.js?v=single-if1';
 import {registerBlocks,toModel,fromModel,connectedIds,orphanCount,toolbox} from './block-editor.js?v=single-if1';
 import {initLayout} from './layout.js?v=1.9.5-web-layout';
@@ -9,7 +9,7 @@ import {connectionPlan,renderWiring} from './wiring.js?v=single-if1';
 import {initCircuitView} from './circuit-view.js?v=motor-view';
 import {PRACTICE_KEY,blankProject,answerProject} from './practice.js?v=1.9.6-motor';
 import {initAiMaker} from './ai-maker-ui.js?v=1.7.1-ai-modes';
-import {initHardwareUpload} from './hardware-ui.js?v=bridge-recovery2';
+import {initHardwareUpload} from './hardware-ui.js?v=direct-live1';
 const $=id=>document.getElementById(id);
 let activeMission='ledOn',diagramSignature='',completed=new Set();
 let project=blankProject('ledOn'),sim=null,running=false,timer,phase='setup',index=0,port=null,reader=null,writer=null,connecting=false,closing=false;
@@ -83,7 +83,38 @@ function showLesson(){const lesson=lessons[activeMission],host=$('lessonContent'
 $('closeHelp').onclick=()=>$('helpDialog').close();$('monitorSource').onchange=showLogs;$('clear').onclick=()=>{logs[$('monitorSource').value]=[];showLogs()};
 const liveChannel=new LiveChannel(text=>{if(!writer)throw Error('USB 연결 필요');return writer.write(new TextEncoder().encode(text))});
 const liveRunner=new LiveRunner({request:command=>liveChannel.request(command),log:line=>appendLog('hardware',line),onState:active=>{$('liveStart').disabled=active;$('liveStop').disabled=!active;$('send').disabled=active||!port;$('connection').textContent=active?'● 실제 보드 실행 중':'라이브 정지 · 보드 상태 확인';}});
-$('liveStart').onclick=async()=>{if(!port){toast('보드를 선택하고 라이브 펌웨어를 먼저 준비하세요.');$('hardwareOpen').click();return}try{stop();await liveRunner.stop().catch(()=>{});await new Promise(resolve=>setTimeout(resolve,1800));$('monitorSource').value='hardware';showLogs();await liveRunner.start(project)}catch(error){appendLog('hardware','⚠ '+error.message);toast(error.message);if(/펌웨어|응답 시간 초과|라이브 통신을 다시 연결/.test(error.message))$('hardwareOpen').click()}};
+let preparingLive=false;
+async function prepareDirectLive(){
+ if(!port){
+  if(!('serial' in navigator)||!window.isSecureContext)throw Error('실시간 실행은 Chrome/Edge 데스크톱 HTTPS에서 USB 연결이 필요합니다.');
+  const selected=await navigator.serial.requestPort();await openSerial(selected);
+ }else if(liveChannel.failed){
+  const selected=await disconnect();if(!selected)throw Error('USB를 다시 연결하세요.');await openSerial(selected);
+ }
+ await new Promise(resolve=>setTimeout(resolve,1800));
+ const version=await liveChannel.request('CL:HELLO');
+ if(version!==`CL:LIVE:${LIVE_VERSION}`)throw Error('라이브 펌웨어 설치가 필요합니다.');
+ return version;
+}
+$('liveStart').onclick=async()=>{
+ if(preparingLive||liveRunner.task||connecting||closing)return;
+ const issues=liveIssues(project);if(issues.length){toast(issues.join(' · '));return}
+ preparingLive=true;$('liveStart').disabled=true;
+ try{
+  stop();await liveRunner.stop().catch(()=>{});
+  $('monitorSource').value='hardware';showLogs();
+  $('connection').textContent='USB 펌웨어 확인 중…';
+  try{await prepareDirectLive()}catch(error){
+   if(error.name==='NotFoundError'){toast('USB 포트 선택을 취소했습니다.');return}
+   appendLog('hardware','⚠ USB 펌웨어 확인: '+error.message);
+   toast('실시간 펌웨어 준비가 필요합니다. 연결 창에서 확인하세요.');
+   $('hardwareOpen').click();return;
+  }
+  appendLog('hardware','✓ 기존 라이브 펌웨어 확인 · 브리지 설치 없이 USB 직접 실행');
+  await liveRunner.start(project);
+ }catch(error){appendLog('hardware','⚠ '+error.message);toast(error.message)}
+ finally{preparingLive=false;$('liveStart').disabled=Boolean(liveRunner.task);if(!liveRunner.task)connectionUI()}
+};
 $('liveStop').onclick=()=>liveRunner.stop().catch(()=>{});
 function connectionUI(){ $('serialConnect').disabled=connecting||closing;$('serialConnect').textContent=port?'USB 연결 해제':'USB 시리얼 연결';$('connection').textContent=port?'연결됨 · 9600':'미연결';$('send').disabled=!port||closing||connecting||Boolean(liveRunner.task);}
 async function disconnect(){await liveRunner.stop().catch(()=>{});liveChannel.close();if(closing)return null;const selected=port;closing=true;connectionUI();try{if(reader)await reader.cancel();if(writer){writer.releaseLock();writer=null}if(selected)await selected.close()}catch(err){appendLog('hardware','연결 종료: '+err.message)}finally{port=null;closing=false;connectionUI()}return selected}

@@ -2,18 +2,7 @@
   "version": 2,
   "project": {
     "board": "uno",
-    "setup": [
-      {
-        "type": "mode",
-        "pin": "12",
-        "mode": "OUTPUT"
-      },
-      {
-        "type": "write",
-        "pin": "12",
-        "state": "LOW"
-      }
-    ],
+    "setup": [],
     "loop": [
       {
         "type": "setVariable",

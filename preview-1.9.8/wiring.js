@@ -26,7 +26,7 @@ export function connectionPlan(project,registered=[]) {
     if(b.type==='write')add('led-'+key(project.board,b.pin),'외부 LED · '+pinName(b.pin),[net(pinName(b.pin),'220~330Ω 직렬 저항 → LED 긴 다리 (+)'),net('GND','LED 짧은 다리 (−)','#405768')],'내장 LED(L)는 D13에서 외부 배선 없이 관찰할 수 있습니다.','led');
     if(b.type==='motor'&&b.driver==='TB6612FNG'){
       const side=b.channel==='B'?'B':'A';
-      add('tb-'+[b.en,b.in1,b.in2].join('-'),'TB6612FNG · '+side,[net(pinName(b.en),'PWM'+side),net(pinName(b.in1),side+'IN1','#27959b'),net(pinName(b.in2),side+'IN2','#8962a3')],'STBY와 VCC를 5V에 연결합니다.','tbmotor');
+      add('tb-'+[b.en,b.in1,b.in2].join('-'),'TB6612FNG · '+side,[net(pinName(b.en),'PWM'+side),net(pinName(b.in1),side+'IN1','#27959b'),net(pinName(b.in2),side+'IN2','#8962a3'),net(b.stby&&b.stby!=='5V'?pinName(b.stby):'5V','STBY','#8962a3')],b.stby&&b.stby!=='5V'?'STBY는 '+pinName(b.stby)+' (10kΩ 풀다운 권장), VCC는 UNO 5V, VM은 외부 모터 전원, GND 공통.':'STBY와 VCC를 5V에 연결합니다.','tbmotor');
     }else if(b.type==='motor')add('motor-'+[b.en,b.in1,b.in2].join('-'),'L298N · DC 모터 '+(second?'2 (B) · OUT3/OUT4':'1 (A) · OUT1/OUT2')+' · '+pinName(b.en),[
       net(pinName(b.en),second?'ENB':'ENA'),net(pinName(b.in1),second?'IN3':'IN1','#27959b'),net(pinName(b.in2),second?'IN4':'IN2','#8962a3'),net('GND','공통 GND','#405768')
     ],'선택한 채널의 EN 점퍼를 분리합니다. 모터 전원은 외부에서 공급하고 Arduino와 GND를 공유합니다.','motor');
@@ -129,7 +129,7 @@ function sharedDiagram(plan,title){
   if(!motors.length)continue;
   const tb=kind==='tbmotor',model=tb?'TB6612FNG':'L298N';
   const supply=[{source:'GND',terminal:'GND',color:'#405768'},{source:'모터 전원 +',terminal:tb?'VM':'Vs',color:'#bd4545'}];
-  if(tb)supply.push({source:'5V',terminal:'VCC',color:'#bc4242'},{source:'5V',terminal:'STBY',color:'#bc4242'});
+  if(tb){supply.push({source:'5V',terminal:'VCC',color:'#bc4242'});for(const n of new Map(motors.map(m=>m.nets[3]).filter(Boolean).map(n=>[n.source,n])).values())supply.push(n);}
   groups.push({kind:'driver',model,motors,label:model+' · 듀얼 모터 드라이버',nets:[...motors.flatMap(m=>m.nets.slice(0,3)),...supply]});
  }
  const unique=[...new Map(groups.flatMap(c=>c.nets.map(n=>[n.source,n]))).values()];
@@ -156,7 +156,7 @@ function sharedDiagram(plan,title){
    }
    targets=c.nets.map((n,j)=>{const row=y+76+j*20;devices+='<circle cx="644" cy="'+row+'" r="4" fill="#e4c680"/>'+svgText(655,row+4,n.terminal,14,'white');return {x:644,y:row}});
    c.motors.forEach((m,j)=>{const row=y+83+j*97,en=escapeSvg(m.nets[0].source.slice(1)),b=['ENB','PWMB'].includes(m.nets[0].terminal);
-    devices+='<path d="M814 '+row+' h118 M814 '+(row+9)+' h118" stroke="#56666b" stroke-width="3"/>'+svgText(821,row-8,c.model==='TB6612FNG'?(b?'B01 / B02':'A01 / A02'):(b?'OUT3 / OUT4':'OUT1 / OUT2'),14);
+    devices+='<path d="M814 '+row+' h118 M814 '+(row+9)+' h118" stroke="#56666b" stroke-width="3"/>'+svgText(821,row-8,c.model==='TB6612FNG'?(b?'BO1 / BO2':'AO1 / AO2'):(b?'OUT3 / OUT4':'OUT1 / OUT2'),14);
     devices+='<g transform="translate(954 '+row+')"><circle r="31" fill="#d9e9e8" stroke="#587472"/><g data-rotor="'+en+'"><path d="M0 -25 Q17 -22 3 -3 L0 0 M22 12 Q9 24 2 5 L0 0 M-22 12 Q-24 -3 -6 -1 L0 0" fill="#167d79"/></g></g>'+svgText(998,row+5,b?'모터 2':'모터 1',15)+'<text data-motor-label="'+en+'" x="891" y="'+(row+48)+'" font-size="15">대기 · 0/255</text>';
    });
   }else{

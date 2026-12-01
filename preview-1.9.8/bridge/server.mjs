@@ -13,6 +13,7 @@ export const BOARD_PROFILES=Object.freeze({
  mega:'arduino:avr:mega:cpu=atmega2560'
 });
 export const LIVE_FIRMWARE_VERSION='1.2.0';
+const BRIDGE_VERSION=process.env.CUBELINK_BRIDGE_VERSION||'1.3.1';
 export function isAllowedOrigin(origin=''){return origin==='https://eoreum.github.io'||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)}
 export function validPort(value=''){return /^COM[1-9]\d{0,2}$/i.test(value)||/^\/dev\/[a-zA-Z0-9._-]+$/.test(value)}
 export function validateJob(body,needsPort=false){
@@ -40,8 +41,11 @@ function run(command,args,timeout=180000){return new Promise((resolve,reject)=>{
 async function cli(args,timeout){return run(await findCli(),args,timeout)}
 async function probeFirmware(port){
  if(process.platform!=='win32')throw Error('현재 자동 펌웨어 확인은 Windows 브리지에서 지원합니다.');
- const result=await run('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',probeScript,'-Port',port],12000);
- try{return JSON.parse(result.stdout.trim())}catch{throw Error('라이브 펌웨어 확인 응답을 해석하지 못했습니다.')}
+ const nativeProbe=path.join(here,'ProbeFirmware.exe');
+ const result=await exists(nativeProbe)?await run(nativeProbe,[port],12000):await run('powershell.exe',['-NoProfile','-File',probeScript,'-Port',port],12000);
+ let data;try{data=JSON.parse(result.stdout.trim())}catch{throw Error('라이브 펌웨어 확인 응답을 해석하지 못했습니다.')}
+ if(!data.present&&data.response)throw Error('COM 포트 접근 실패: '+data.response);
+ return data;
 }
 const LIBRARIES=Object.freeze({'Servo.h':'Servo','DHT.h':'DHT sensor library','Adafruit_Sensor.h':'Adafruit Unified Sensor','LiquidCrystal_I2C.h':'LiquidCrystal I2C','Stepper.h':'Stepper','AccelStepper.h':'AccelStepper','Adafruit_NeoPixel.h':'Adafruit NeoPixel','OneWire.h':'OneWire','DallasTemperature.h':'DallasTemperature','Adafruit_BME280.h':'Adafruit BME280 Library','Adafruit_I2CDevice.h':'Adafruit BusIO','Adafruit_SPIDevice.h':'Adafruit BusIO'});
 export function requiredLibraries(source){
@@ -74,7 +78,7 @@ function send(res,status,data,origin=''){const headers={'Content-Type':'applicat
 function sendPreflight(req,res,origin){const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, X-CubeLink-Token','Access-Control-Max-Age':'600','Vary':'Origin'};if(req.headers['access-control-request-private-network']==='true')headers['Access-Control-Allow-Private-Network']='true';res.writeHead(204,headers);res.end()}
 function readBody(req){return new Promise((resolve,reject)=>{const chunks=[];let size=0;req.on('data',chunk=>{size+=chunk.length;if(size>220000){reject(Error('요청이 너무 큽니다.'));req.destroy();return}chunks.push(chunk)});req.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))}catch{reject(Error('JSON 요청 형식이 올바르지 않습니다.'))}});req.on('error',reject)})}
 export function createBridgeServer({sessionToken=randomBytes(24).toString('hex'),cliRunner=cli,probeRunner=probeFirmware}={}){let busy=false;return http.createServer(async(req,res)=>{const origin=req.headers.origin||'';if(!isAllowedOrigin(origin)){send(res,403,{error:'허용되지 않은 웹사이트입니다.'});return}if(req.method==='OPTIONS'){sendPreflight(req,res,origin);return}try{
-   if(req.method==='GET'&&req.url==='/health'){let cliVersion='설치되지 않음',available=false;try{const result=await cliRunner(['version'],10000);cliVersion=(result.stdout||result.stderr).trim().split(/\r?\n/)[0];available=true}catch{}send(res,200,{ok:true,bridgeVersion:'1.3.1',cliAvailable:available,cliVersion,busy},origin);return}
+   if(req.method==='GET'&&req.url==='/health'){let cliVersion='설치되지 않음',available=false;try{const result=await cliRunner(['version'],10000);cliVersion=(result.stdout||result.stderr).trim().split(/\r?\n/)[0];available=true}catch{}send(res,200,{ok:true,bridgeVersion:BRIDGE_VERSION,cliAvailable:available,cliVersion,busy},origin);return}
    if(req.method==='GET'&&req.url==='/session'){send(res,200,{token:sessionToken},origin);return}
    if(req.headers['x-cubelink-token']!==sessionToken){send(res,401,{error:'브리지 세션을 다시 연결하세요.'},origin);return}
    if(req.method==='GET'&&req.url==='/ports'){const result=await cliRunner(['board','list','--format','json'],30000),data=JSON.parse(result.stdout||'{}');send(res,200,{ports:normalizePorts(data)},origin);return}
@@ -84,4 +88,4 @@ export function createBridgeServer({sessionToken=randomBytes(24).toString('hex')
    send(res,404,{error:'지원하지 않는 브리지 주소입니다.'},origin);
   }catch(error){send(res,500,{error:String(error.message||error).slice(-60000)},origin)}})}
 
-if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){const port=32145,server=createBridgeServer();server.on('error',error=>{if(error.code==='EADDRINUSE'){console.log('Bridge already running.');process.exit(0)}console.error(error);process.exit(1)});server.listen(port,'127.0.0.1',()=>{console.log(`CubeLink Starter Bridge 1.3.1`);console.log(`http://127.0.0.1:${port}`);console.log('이 창을 사이트 사용 중에는 닫지 마세요.')});}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){const port=32145,server=createBridgeServer();server.on('error',error=>{if(error.code==='EADDRINUSE'){console.log('Bridge already running.');process.exit(0)}console.error(error);process.exit(1)});server.listen(port,'127.0.0.1',()=>{console.log(`CubeLink Starter Bridge ${BRIDGE_VERSION}`);console.log(`http://127.0.0.1:${port}`);console.log('이 창을 사이트 사용 중에는 닫지 마세요.')});}

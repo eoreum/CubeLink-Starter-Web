@@ -17,10 +17,11 @@ export function registerBlocks(B,getBoard){
  }};
  function motorBlock(driver){return {init(){
   const choose=new B.FieldDropdown([['모터 1 · A','A'],['모터 2 · B','B']],value=>{
-   if(this.getField('en')){const defaults=value==='A'?['5','7','8']:['6','4','12'];['en','in1','in2'].forEach((f,i)=>this.setFieldValue(defaults[i],f));}
+   if(this.getField('en')){const defaults=value==='A'?['5','7','8']:driver==='TB6612FNG'?['6','9','10']:['6','4','12'];['en','in1','in2'].forEach((f,i)=>this.setFieldValue(defaults[i],f));}
    return value;
   });
   this.appendDummyInput().appendField(driver).appendField(choose,'channel').appendField(driver==='TB6612FNG'?'PWM':'EN').appendField(new B.FieldDropdown(()=>pwmPins(getBoard()).map(p=>[p,p])),'en').appendField('방향핀 1').appendField(pinField(),'in1').appendField('방향핀 2').appendField(pinField(),'in2');
+  if(driver==='TB6612FNG'){this.appendDummyInput().appendField('STBY').appendField(new B.FieldDropdown(()=>[['5V (기존 배선)','5V'],...pins(getBoard()).filter(p=>!['0','1'].includes(p)).map(p=>[p,p])]),'stby');this.setFieldValue('4','stby');}
   this.appendDummyInput().appendField(new B.FieldDropdown([['정회전','forward'],['역회전','reverse'],['정지','stop']]),'direction').appendField('속도 (0~255)').appendField(new B.FieldNumber(150,0,255,1),'speed');
   this.setFieldValue('5','en');this.setFieldValue('7','in1');this.setFieldValue('8','in2');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#098b88');
  }}}
@@ -71,7 +72,7 @@ function readStatement(block){
  if(type==='print_value')return statement('printValue',{value:readExpression(block.getInputTargetBlock('VALUE'))});
  if(type==='mode')return statement('mode',{pin:block.getFieldValue('pin'),mode:block.getFieldValue('mode')});
  if(type==='write')return statement('write',{pin:block.getFieldValue('pin'),state:block.getFieldValue('state')});
- if(type==='motor'||type==='tb6612')return statement('motor',{...(type==='tb6612'?{driver:'TB6612FNG'}:{}),channel:block.getFieldValue('channel'),en:block.getFieldValue('en'),in1:block.getFieldValue('in1'),in2:block.getFieldValue('in2'),direction:block.getFieldValue('direction'),speed:Number(block.getFieldValue('speed'))});
+ if(type==='motor'||type==='tb6612')return statement('motor',{...(type==='tb6612'?{driver:'TB6612FNG',stby:block.getFieldValue('stby')}:{}),channel:block.getFieldValue('channel'),en:block.getFieldValue('en'),in1:block.getFieldValue('in1'),in2:block.getFieldValue('in2'),direction:block.getFieldValue('direction'),speed:Number(block.getFieldValue('speed'))});
  if(type==='servo')return statement('servo',{pin:block.getFieldValue('pin'),angle:Number(block.getFieldValue('angle'))});
  if(type==='delay')return statement('delay',{ms:Number(block.getFieldValue('ms'))});
  if(type==='if'||type==='if_else'){
@@ -108,7 +109,7 @@ function buildStatement(B,workspace,node){
  else if(node.type==='printValue'){block=init(workspace.newBlock('starter_print_value'));connectValue(B,block,'VALUE',buildExpression(B,workspace,node.value));}
  else if(node.type==='mode'){block=init(workspace.newBlock('starter_mode'));setDropdown(block,'pin',node.pin);block.setFieldValue(node.mode,'mode');}
  else if(node.type==='write'){block=init(workspace.newBlock('starter_write'));setDropdown(block,'pin',node.pin);block.setFieldValue(node.state,'state');}
- else if(node.type==='motor'){block=init(workspace.newBlock(node.driver==='TB6612FNG'?'starter_tb6612':'starter_motor'));block.setFieldValue(node.channel||'A','channel');for(const f of ['en','in1','in2','direction','speed'])setDropdown(block,f,node[f]);}
+ else if(node.type==='motor'){block=init(workspace.newBlock(node.driver==='TB6612FNG'?'starter_tb6612':'starter_motor'));block.setFieldValue(node.channel||'A','channel');for(const f of ['en','in1','in2','direction','speed'])setDropdown(block,f,node[f]);if(node.driver==='TB6612FNG')setDropdown(block,'stby',node.stby??'5V');}
  else if(node.type==='servo'){block=init(workspace.newBlock('starter_servo'));setDropdown(block,'pin',node.pin);block.setFieldValue(String(node.angle),'angle');}
  else if(node.type==='delay'){block=init(workspace.newBlock('starter_delay'));block.setFieldValue(String(node.ms),'ms');}
  else if(node.type==='if'){block=init(workspace.newBlock(node.else === undefined ? 'starter_if' : 'starter_if_else'));connectValue(B,block,'CONDITION',buildExpression(B,workspace,node.condition));connectChain(B,workspace,block.getInput('THEN').connection,node.then);if(node.else !== undefined) connectChain(B,workspace,block.getInput('ELSE').connection,node.else);}

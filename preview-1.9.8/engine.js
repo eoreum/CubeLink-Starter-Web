@@ -33,6 +33,7 @@ export function blockCount(project){return walkProject(project).length}
 function validPin(project,pin,analog=false){return typeof pin==='string'&&pins(project.board,analog).includes(pin)}
 const analogTypes=new Set(['analogRead','ldr','pot','temperature','sound','joystickAxis']);
 const digitalTypes=new Set(['digitalRead','button','dhtTemperature','dhtHumidity','pir','tilt']);
+export const standbyPins=project=>[...new Set(walkProject(project).filter(n=>n.type==='motor'&&n.driver==='TB6612FNG'&&n.stby!==undefined&&n.stby!=='5V').map(n=>n.stby))];
 export function motorChannels(project){
  const motors=walkProject(project).filter(n=>n.type==='motor');
  const pins=n=>[n.en,n.in1,n.in2].join('/');
@@ -48,6 +49,7 @@ export function errors(project){
  const visit=(node,path,depth=0)=>{if(depth>20){out.push(path+': 블록 연결이 너무 깊습니다');return;}if(!node||typeof node!=='object'||typeof node.type!=='string'){out.push(path+': 블록 형식이 올바르지 않습니다');return;}if(!statementTypes.has(node.type)&&!expressionTypes.has(node.type)){out.push(path+': 알 수 없는 블록');return;}
   if(analogTypes.has(node.type)&&!validPin(project,node.pin,true))out.push(`${path}: ${node.pin} 아날로그 핀을 사용할 수 없습니다`);if(digitalTypes.has(node.type)&&!validPin(project,node.pin,false))out.push(`${path}: ${node.pin} 디지털 핀을 사용할 수 없습니다`);if(['mode','write','servo'].includes(node.type)&&!validPin(project,node.pin,false))out.push(`${path}: ${node.pin} 핀을 사용할 수 없습니다`);
   if(node.type==='motor'){
+   if(node.driver==='TB6612FNG'&&node.stby!==undefined&&node.stby!=='5V'&&(!validPin(project,node.stby)||['0','1'].includes(node.stby)))out.push(path+': STBY 핀 오류');
    if(!pwmPins(project.board).includes(node.en))out.push(path+': EN 핀은 PWM 핀이어야 합니다');
    if(![node.in1,node.in2].every(pin=>validPin(project,pin)&&!['0','1'].includes(pin)))out.push(path+': IN1/IN2 핀 오류');
    if(new Set([node.en,node.in1,node.in2]).size!==3)out.push(path+': EN/IN1/IN2는 서로 다른 핀이어야 합니다');
@@ -62,6 +64,9 @@ export function errors(project){
  for(const section of ['setup','loop'])project[section].forEach((node,i)=>visit(node,`${section} ${i+1}`));const nodes=walkProject(project),motors=nodes.filter(n=>n.type==='motor'),servos=nodes.filter(n=>n.type==='servo');
  const channels=motorChannels(project);
  if(motors.some(m=>m.driver!==undefined&&m.driver!=='TB6612FNG'&&m.driver!=='L298N'))out.push('지원하지 않는 모터 드라이버입니다.');
+ const stby=standbyPins(project),tb=motors.filter(n=>n.driver==='TB6612FNG');
+ if(new Set(tb.map(n=>n.stby??'5V')).size>1)out.push('TB6612FNG 두 채널의 STBY 설정을 통일하세요.');
+ for(const pin of stby)if(nodes.some(n=>(n.type==='motor'?[n.en,n.in1,n.in2]:[n.pin,n.trig,n.echo]).some(p=>p!==undefined&&key(project.board,p)===key(project.board,pin))))out.push('STBY와 다른 블록의 핀 충돌');
  const bindings=new Map();
  for(const m of motors){
   const signature=[m.en,m.in1,m.in2].join('/');
@@ -94,9 +99,11 @@ export function generate(project){
   globals.add('Servo clServo_'+pin+';');
   autoSetup.push('clServo_'+pin+'.attach('+pin+');');
  }
+ for(const pin of standbyPins(project))autoSetup.push(`digitalWrite(${pin}, LOW);`,`pinMode(${pin}, OUTPUT);`);
  for(const m of new Map(nodes.filter(n=>n.type==='motor').map(n=>[n.en,n])).values()){
   autoSetup.push(`digitalWrite(${m.en}, LOW);`,`pinMode(${m.en}, OUTPUT);`,`digitalWrite(${m.in1}, LOW);`,`pinMode(${m.in1}, OUTPUT);`,`digitalWrite(${m.in2}, LOW);`,`pinMode(${m.in2}, OUTPUT);`);
  }
+ for(const pin of standbyPins(project))autoSetup.push(`digitalWrite(${pin}, HIGH);`);
  if(nodes.some(n=>n.type==='motor'))helpers.add(`void clMotor(int en, int in1, int in2, int direction, int speed) {
   analogWrite(en, 0);
   digitalWrite(in1, LOW);

@@ -1,5 +1,5 @@
 import {validateModuleMap} from './module-pinmap.js?v=expansion1';
-import {motorChannels,boards,key,errors,walkProject} from './engine.js?v=single-if1';
+import {motorChannels,boards,key,errors,walkProject} from './engine.js?v=tb6612-map1';
 
 const pinName=p=>String(p).startsWith('A')?String(p):'D'+p;
 // Attach a registered model name only when its supported electrical profile

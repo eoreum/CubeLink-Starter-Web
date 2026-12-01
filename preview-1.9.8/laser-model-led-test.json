@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "project": {
+    "board": "uno",
+    "setup": [
+      {
+        "type": "mode",
+        "pin": "12",
+        "mode": "OUTPUT"
+      },
+      {
+        "type": "write",
+        "pin": "12",
+        "state": "LOW"
+      }
+    ],
+    "loop": [
+      {
+        "type": "setVariable",
+        "name": "pot1",
+        "value": {
+          "type": "pot",
+          "pin": "A0"
+        }
+      },
+      {
+        "type": "setVariable",
+        "name": "pot2",
+        "value": {
+          "type": "pot",
+          "pin": "A1"
+        }
+      },
+      {
+        "type": "motor",
+        "driver": "TB6612FNG",
+        "channel": "A",
+        "en": "5",
+        "in1": "7",
+        "in2": "8",
+        "stby": "4",
+        "direction": "stop",
+        "speed": 0
+      },
+      {
+        "type": "motor",
+        "driver": "TB6612FNG",
+        "channel": "B",
+        "en": "6",
+        "in1": "9",
+        "in2": "10",
+        "stby": "4",
+        "direction": "stop",
+        "speed": 0
+      },
+      {
+        "type": "delay",
+        "ms": 100
+      }
+    ]
+  }
+}

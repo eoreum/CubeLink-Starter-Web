@@ -30,7 +30,7 @@ $cli=Join-Path $payloadRoot 'arduino-cli.exe'
 if($LASTEXITCODE){throw 'Index failed'}
 & $cli core install arduino:avr
 if($LASTEXITCODE){throw 'AVR core failed'}
-& $cli lib install 'DHT sensor library' 'Adafruit Unified Sensor'
+& $cli lib install 'DHT sensor library' 'Adafruit Unified Sensor' 'Servo'
 if($LASTEXITCODE){throw 'Libraries failed'}
 # Do not distribute a machine-specific installation identity.
 $inventory=Join-Path $payloadRoot 'data/inventory.yaml'

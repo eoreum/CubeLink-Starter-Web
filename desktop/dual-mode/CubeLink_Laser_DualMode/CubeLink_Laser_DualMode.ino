@@ -1,5 +1,5 @@
-// CubeLink laser-show dual mode: motor and LED substitute bench test only.
-// UNO R3, TB6612FNG; D12 is deliberately held LOW.
+// CubeLink laser-show dual mode; D12 active-high output.
+// UNO R3, TB6612FNG; D12 defaults LOW, enabled only by armed PC commands.
 // Power cycle with pots at minimum to enter manual mode.
 #include <Arduino.h>
 const byte ENA=5,ENB=6,A1P=7,A2P=8,B1P=9,B2P=10,STBY=4,LED_PIN=12;
@@ -23,7 +23,7 @@ void execute(){
  if(!strcmp(op,"AR")&&(p==A0||p==A1)){Serial.print(F("CL:VAL:"));Serial.print(p);Serial.print(':');Serial.println(analogRead(p));}
  else if(!strcmp(op,"PM")&&b&&((p==STBY||p==LED_PIN)&&!strcmp(b,"OUT"))){ok();}
  else if(!strcmp(op,"DW")&&num(b,v)&&v<=1&&p==STBY){digitalWrite(STBY,v);ok();}
- else if(!strcmp(op,"DW")&&num(b,v)&&v==0&&p==LED_PIN){digitalWrite(LED_PIN,LOW);ok();}
+ else if(!strcmp(op,"DW")&&num(b,v)&&v<=1&&p==LED_PIN){digitalWrite(LED_PIN,v?HIGH:LOW);ok();}
  else if(!strcmp(op,"MT")){int a,c,d,s;if(!num(b,a)||!num(strtok(NULL,","),c)||!num(strtok(NULL,","),d)||!num(strtok(NULL,","),s)||d>2||!((p==ENA&&a==A1P&&c==A2P)||(p==ENB&&a==B1P&&c==B2P))){err();return;}motor(p,a,c,d,s);ok();}
  else {err();return;}last=millis();
 }

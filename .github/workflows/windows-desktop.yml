@@ -1,8 +1,8 @@
 name: Build Windows Desktop
-# v1.9.5 candidate: verify versioned installer hash and artifact path
+# v1.9.9 candidate: verify versioned installer hash and artifact path
 on:
   push:
-    branches: ['desktop/windows-installer-1.8', 'release/starter-upgrade-20261119', 'fix/starter-1.9.2-install-validation-20261119']
+    branches: ['desktop/offline-1.9.9-20261203']
     paths: ['desktop/**', '.github/workflows/windows-desktop.yml']
   workflow_dispatch:
 permissions:
@@ -23,6 +23,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/checkout@v4
+        with:
+          ref: d63807be52583144c0c68fad4c8ea551a71dbcd3
+          path: web199
+      - name: Assemble pinned v1.9.9 sources
+        run: node desktop/prepare-v199.cjs
       - name: Prepare offline Arduino tools and classroom UI
         shell: pwsh
         run: |
@@ -50,45 +56,45 @@ jobs:
           if($LASTEXITCODE){throw 'npm install failed'}
           node desktop/node_modules/electron-builder/cli.js --projectDir desktop --win nsis --x64 --publish never --config.directories.output=D:/cubelink-build
           if($LASTEXITCODE){throw 'Installer build failed'}
-          Get-FileHash D:/cubelink-build/CubeLinkStarterSetup-1.9.5-x64.exe -Algorithm SHA256 | Format-List | Out-File D:/cubelink-build/SHA256.txt
+          Get-FileHash D:/cubelink-build/CubeLinkStarterSetup-1.9.9-x64.exe -Algorithm SHA256 | Format-List | Out-File D:/cubelink-build/SHA256.txt
       - name: Install Windows EXE and verify classroom UI
         shell: pwsh
         run: |
           $env:CUBELINK_TEST_PROFILE='D:/cubelink-smoke-profile'
           $env:CUBELINK_SMOKE_FILE='D:/cubelink-build/smoke.json'
           $env:CUBELINK_AI_SMOKE='1'
-          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.5-x64.exe'
+          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.9-x64.exe'
           $install=Start-Process $installer -ArgumentList '/S /D=D:\cubelink-installed' -WindowStyle Hidden -Wait -PassThru
           if($install.ExitCode -ne 0){throw "Installer failed: $($install.ExitCode)"}
           $process=Start-Process 'D:/cubelink-installed/CubeLink Starter.exe' -WindowStyle Hidden -PassThru
           if(-not $process.WaitForExit(300000)){Stop-Process -Id $process.Id; throw 'Packaged app smoke test timed out'}
           if(-not (Test-Path -LiteralPath $env:CUBELINK_SMOKE_FILE)){throw "Packaged app did not initialize: $($process.ExitCode)"}
           $result=Get-Content $env:CUBELINK_SMOKE_FILE -Raw | ConvertFrom-Json
-          if(-not $result.state.desktop -or $result.state.missions -ne 18 -or -not $result.classroom.passed -or -not $result.health.cliAvailable){throw 'Packaged app health failed'}
+          if(-not $result.state.desktop -or $result.state.missions -ne 19 -or -not $result.classroom.passed -or -not $result.health.cliAvailable){throw 'Packaged app health failed'}
           if(-not $result.ai.ready -or -not $result.ai.text){throw 'Local AI inference failed'}
           Get-Content $env:CUBELINK_SMOKE_FILE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: CubeLink-Starter-Windows-1.9.5
+          name: CubeLink-Starter-Windows-1.9.9
           path: |
-            D:/cubelink-build/CubeLinkStarterSetup-1.9.5-x64.exe
+            D:/cubelink-build/CubeLinkStarterSetup-1.9.9-x64.exe
             D:/cubelink-build/SHA256.txt
             D:/cubelink-build/smoke.json
           compression-level: 0
           retention-days: 30
 
 
-      - name: Publish v1.9.5 direct-download installer
-        if: success() && github.ref == 'refs/heads/fix/starter-1.9.2-install-validation-20261119' && github.event_name == 'push'
+      - name: Publish v1.9.9 direct-download installer
+        if: success() && github.ref == 'refs/heads/desktop/offline-1.9.9-20261203' && github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag='desktop-v1.9.5'
-          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.5-x64.exe'
+          $tag='desktop-v1.9.9'
+          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.9-x64.exe'
           if(-not (Test-Path -LiteralPath $installer)){throw 'Installer missing'}
           gh release view $tag --repo ${{ github.repository }} *> $null
           if($LASTEXITCODE -eq 0){throw 'Release tag already exists; refusing to overwrite'}
-          gh release create $tag $installer D:/cubelink-build/SHA256.txt --repo ${{ github.repository }} --target ${{ github.sha }} --title "CubeLink Starter Windows v1.9.5" --notes "Windows x64 offline installer. Automated integration, firmware, and packaged application smoke tests passed. The installed app passed automated simulation, streetlight, layout, and basic design assistant checks. Physical Arduino hardware was not tested."
+          gh release create $tag $installer D:/cubelink-build/SHA256.txt --repo ${{ github.repository }} --target ${{ github.sha }} --title "CubeLink Starter Windows v1.9.9" --notes "Windows x64 offline installer candidate with embedded bridge and Arduino tools. Automated checks passed. D12 output is for LED substitute testing; physical Arduino and laser hardware were not tested. Local AI model may require an initial download. Unsigned installer."
           if($LASTEXITCODE){throw 'GitHub release publication failed'}

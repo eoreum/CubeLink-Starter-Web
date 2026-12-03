@@ -11,7 +11,8 @@ export function registerBlocks(B,getBoard){
  B.Blocks.starter_print_value={init(){this.appendValueInput('VALUE').appendField('시리얼에 값');this.appendDummyInput().appendField('출력 (센서 / 변수)');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#27AE60');}};
  B.Blocks.starter_mode={init(){this.appendDummyInput().appendField('핀').appendField(pinField(false),'pin').appendField('을').appendField(new B.FieldDropdown([['출력 OUTPUT','OUTPUT'],['입력 INPUT','INPUT'],['내장 풀업 입력','INPUT_PULLUP']]),'mode').appendField('으로 설정');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#E74C3C');}};
  B.Blocks.starter_write={init(){this.appendDummyInput().appendField('디지털 핀').appendField(pinField(false),'pin').appendField('에').appendField(new B.FieldDropdown([['켜기 HIGH','HIGH'],['끄기 LOW','LOW']]),'state');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#E74C3C');}};
- B.Blocks.starter_laser_preview={init(){this.appendDummyInput().appendField('레이저 모듈 D12 (UI 시험 전용)').appendField(new B.FieldDropdown([['켜기','HIGH'],['끄기','LOW']]),'state');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#E74C3C');this.setTooltip('UI 시험 전용: 시뮬레이션 및 실제 출력은 아직 지원하지 않습니다.');}};
+ B.Blocks.starter_laser_setup={init(){this.appendDummyInput().appendField('레이저 모듈 D12 설정 (초기 OFF)');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#E74C3C');}};
+ B.Blocks.starter_laser_preview={init(){this.appendDummyInput().appendField('레이저 D12 (LED 대체 시험)').appendField(new B.FieldDropdown([['켜기','HIGH'],['끄기','LOW']]),'state');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#E74C3C');this.setTooltip('D12 디지털 출력 시험. 실제 레이저는 안전장치 및 정격 검증 후 사용.');}};
  B.Blocks.starter_servo={init(){
   this.appendDummyInput().appendField('서보 신호 핀').appendField(pinField(false),'pin').appendField('각도').appendField(new B.FieldNumber(90,0,180,1),'angle').appendField('°');
   this.setFieldValue('9','pin');this.setPreviousStatement(true);this.setNextStatement(true);this.setColour('#8356a2');
@@ -72,7 +73,8 @@ function readStatement(block){
  if(type==='print_text')return statement('printText',{text:block.getFieldValue('text')});
  if(type==='print_value')return statement('printValue',{value:readExpression(block.getInputTargetBlock('VALUE'))});
  if(type==='mode')return statement('mode',{pin:block.getFieldValue('pin'),mode:block.getFieldValue('mode')});
- if(type==='laser_preview')return statement('delay',{ms:0});
+ if(type==='laser_setup')return statement('mode',{pin:'12',mode:'OUTPUT'});
+ if(type==='laser_preview')return statement('write',{pin:'12',state:block.getFieldValue('state')});
  if(type==='write')return statement('write',{pin:block.getFieldValue('pin'),state:block.getFieldValue('state')});
  if(type==='motor'||type==='tb6612')return statement('motor',{...(type==='tb6612'?{driver:'TB6612FNG',stby:block.getFieldValue('stby')}:{}),channel:block.getFieldValue('channel'),en:block.getFieldValue('en'),in1:block.getFieldValue('in1'),in2:block.getFieldValue('in2'),direction:block.getFieldValue('direction'),speed:Number(block.getFieldValue('speed'))});
  if(type==='servo')return statement('servo',{pin:block.getFieldValue('pin'),angle:Number(block.getFieldValue('angle'))});
@@ -133,7 +135,7 @@ export function toolbox(){return {kind:'categoryToolbox',contents:[
  {kind:'category',name:'변수',colour:'#A65C81',custom:'VARIABLE'},
  {kind:'category',name:'시리얼 통신',colour:'#27AE60',contents:[{kind:'block',type:'starter_serial_begin'},{kind:'block',type:'starter_print_text'},{kind:'block',type:'starter_print_value'}]},
  {kind:'category',name:'LED · 디지털',colour:'#E74C3C',contents:[{kind:'block',type:'starter_mode'},{kind:'block',type:'starter_write'},{kind:'block',type:'starter_digitalRead'},{kind:'block',type:'starter_button'}]},
- {kind:'category',name:'레이저 모듈 D12 (시험)',colour:'#E74C3C',contents:[{kind:'block',type:'starter_laser_preview'}]},
+ {kind:'category',name:'레이저 모듈 D12 (시험)',colour:'#E74C3C',contents:[{kind:'block',type:'starter_laser_setup'},{kind:'block',type:'starter_laser_preview',fields:{state:'LOW'}}]},
  {kind:'category',name:'DC 모터 (TB6612FNG)',colour:'#098b88',contents:[{kind:'block',type:'starter_tb6612'}]},
  {kind:'category',name:'DC 모터 (L298N)',colour:'#098b88',contents:[{kind:'block',type:'starter_motor'}]},
  {kind:'category',name:'서보모터',colour:'#8356a2',contents:[{kind:'block',type:'starter_servo'}]},

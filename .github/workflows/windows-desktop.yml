@@ -32,6 +32,7 @@ jobs:
       - name: Prepare offline Arduino tools and classroom UI
         shell: pwsh
         run: |
+          ./desktop/prepare-ch340.ps1
           ./desktop/prepare-payload.ps1
           ./desktop/build-icon.ps1
           ./desktop/prepare-local-ai.ps1
@@ -74,6 +75,8 @@ jobs:
           $result=Get-Content $env:CUBELINK_SMOKE_FILE -Raw | ConvertFrom-Json
           Get-Content $env:CUBELINK_SMOKE_FILE -Raw
           if(-not $result.state.desktop -or $result.state.missions -ne 19 -or -not $result.classroom.passed -or -not $result.health.cliAvailable){throw 'Packaged app health failed'}
+          if(-not (Get-ChildItem 'D:/cubelink-installed/resources/ch340' -Recurse -Filter CH341SER.INF)){throw 'Bundled CH340 driver missing'}
+          if(-not (Test-Path 'D:/cubelink-installed/resources/ch340/install-ch340.ps1')){throw 'CH340 installer missing'}
           if(-not $result.ai.ready -or -not $result.ai.text){throw 'Local AI inference failed'}
           Get-Content $env:CUBELINK_SMOKE_FILE
       - uses: actions/upload-artifact@v4
@@ -99,5 +102,5 @@ jobs:
           if(-not (Test-Path -LiteralPath $installer)){throw 'Installer missing'}
           gh release view $tag --repo ${{ github.repository }} *> $null
           if($LASTEXITCODE -eq 0){throw 'Release tag already exists; refusing to overwrite'}
-          gh release create $tag $installer D:/cubelink-build/SHA256.txt --repo ${{ github.repository }} --target ${{ github.sha }} --title "CubeLink Starter Windows v1.9.10" --notes "Windows x64 offline installer candidate with embedded bridge and Arduino tools. Automated checks passed. D12 output is for LED substitute testing; physical Arduino and laser hardware were not tested. Local AI model may require an initial download. Unsigned installer."
+          gh release create $tag $installer D:/cubelink-build/SHA256.txt --repo ${{ github.repository }} --target ${{ github.sha }} --title "CubeLink Starter Windows v1.9.10" --notes "Windows x64 offline installer candidate with embedded bridge, signed CH340 driver package and Arduino tools. CH340 physical installation is not hardware-tested. Automated checks passed. D12 output is for LED substitute testing; physical Arduino and laser hardware were not tested. Local AI model may require an initial download. Unsigned installer."
           if($LASTEXITCODE){throw 'GitHub release publication failed'}

@@ -53,3 +53,15 @@ async function checkOptionalDrivers(resources){
 }
 `;
 edit(path.join(root,'desktop','main.cjs'),s=>s.replace("const {randomBytes}=require('node:crypto');","const {randomBytes}=require('node:crypto');\nconst {spawn}=require('node:child_process');").replace("window.show();splash.destroy();splash=null;","window.show();splash.destroy();splash=null;\n if(process.platform==='win32' && !process.env.CUBELINK_SMOKE_FILE)void checkOptionalDrivers(resources);")+driverStartup);
+
+/* Restore actual three-LED design support rather than weakening the AI smoke test. */
+edit(path.join(root,'ai-maker.js'),s=>{
+ const plan=" multiLed:{mission:'free',title:'LED 3개 순차 점등',summary:'D2, D3, D4의 LED를 0.5초 간격으로 번갈아 켭니다',parts:['Arduino 보드 1개','LED 3개','220~330Ω 저항 3개','브레드보드','점퍼선']},";
+ const detect=" if(led&&/(?:3\\s*개|세\\s*개|three)/i.test(t)&&has('번갈','순차','차례','교대','깜빡'))return 'multiLed';";
+ const branch=" if(planId==='multiLed'){const pins=['2','3','4'];const project={board,mission:'free',setup:pins.map(pin=>({type:'mode',pin,mode:'OUTPUT'})),loop:pins.flatMap(pin=>[{type:'write',pin,state:'HIGH'},{type:'delay',ms:500},{type:'write',pin,state:'LOW'}])};const issues=errors(project);if(issues.length)throw Error(issues.join(' · '));return project;}";
+ const out=s.replace('const plans={','const plans={\\n'+plan).replace(" if((has('초음파'",detect+"\\n if((has('초음파'").replace(" const project={...structuredClone(examples[plan.mission])",branch+"\\n const project={...structuredClone(examples[plan.mission])").replace(' const plan=getPlan(detected);',' const plan=getPlan(detected);\\n if(detected===\'multiLed\')return {design:{stage:\'proposed\',idea,planId:detected},text:\'D2, D3, D4에 각각 220~330Ω 저항과 LED를 직렬 연결하고 LED 음극을 GND에 연결하세요. 각 LED를 HIGH, delay(500), LOW 순서로 제어합니다. 이 설계 적용으로 블록과 코드를 생성하세요.\'};').replaceAll('\\n','\n');
+ if(!out.includes("if(planId==='multiLed')")||!out.includes("return 'multiLed'"))throw Error('AI multi LED integration missing');
+ return out;
+});
+edit(path.join(root,'ai-maker-ui.js'),s=>s.replace('적용하면 해당 기초 미션의 저장된 풀이가 이 설계로 바뀝니다.','적용하면 해당 작업 공간의 저장된 풀이가 이 설계로 바뀝니다.'));
+edit(path.join(root,'desktop','classroom-smoke.cjs'),s=>s.replace("const reply=$('aiMessages').lastElementChild.textContent;","await until(()=>$('aiMessages').lastElementChild?.textContent.includes('delay(500)'),'AI multi LED response missing');const reply=$('aiMessages').lastElementChild.textContent;").replace("const build=$('aiMakerDialog').querySelectorAll('.ai-mode-switch')[window.cubelinkDesktop?1:0].children[1];","const build=[...$('aiMakerDialog').querySelectorAll('button')].find(b=>b.textContent.includes('개발하기'));check(build,'AI build mode missing');"));

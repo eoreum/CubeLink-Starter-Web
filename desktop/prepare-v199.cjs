@@ -30,6 +30,26 @@ const appSource=fs.readFileSync(path.join(root,'app.js'),'utf8');
 if(!appSource.includes('selectAuthorizedSerial')||!appSource.includes('navigator.serial.getPorts()'))throw Error('Automatic USB port reuse missing');
 edit(path.join(root,'desktop','preload.cjs'),s=>s.replace("version:'1.9.1'","version:'1.9.10'"));
 
-/* Bundle signed driver package; auto-check once per app launch before hardware UI. */
+/* Bundle signed driver package; show a consent screen only when missing. */
 const pkgPath=path.join(root,'desktop','package.json');const pkg=JSON.parse(fs.readFileSync(pkgPath,'utf8'));pkg.build.extraResources.push({from:'ch340-payload',to:'ch340'});fs.writeFileSync(pkgPath,JSON.stringify(pkg,null,2)+'\n');
-edit(path.join(root,'desktop','main.cjs'),s=>s.replace("const {randomBytes}=require('node:crypto');","const {randomBytes}=require('node:crypto');\nconst {spawn}=require('node:child_process');").replace("window.show();splash.destroy();splash=null;","window.show();splash.destroy();splash=null;\n if(process.platform==='win32' && !process.env.CUBELINK_SMOKE_FILE){const driver=spawn(path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-File',path.join(resources,'ch340','install-ch340.ps1')],{windowsHide:true,stdio:'ignore'});driver.on('error',error=>dialog.showMessageBox(window,{type:'warning',message:'CH340 driver check failed',detail:error.message}));driver.on('exit',code=>{if(code===3010)dialog.showMessageBox(window,{type:'info',message:'CH340 driver installed. Restart Windows if required.'});else if(code!==0)dialog.showMessageBox(window,{type:'warning',message:'CH340 driver installation failed or was cancelled.',detail:'Check administrator permission and reconnect the board. See CubeLinkStarter/InstallLogs.'});});}"));
+const driverStartup=String.raw`
+async function checkOptionalDrivers(resources){
+ const script=path.join(resources,'ch340','install-ch340.ps1');
+ const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+ const invoke=args=>new Promise((resolve,reject)=>{const child=spawn(ps,['-NoProfile','-File',script,...args],{windowsHide:true,stdio:'ignore'});child.once('error',reject);child.once('exit',resolve)});
+ try{
+  const status=await invoke(['-CheckOnly']);
+  if(status===0)return;
+  if(status!==10)throw Error('CH340 상태를 검사하지 못했습니다.');
+  if(!window||window.isDestroyed())return;
+  const choice=await dialog.showMessageBox(window,{type:'question',title:'CubeLink Starter 추가 구성 요소',message:'CH340 USB 드라이버 설치를 권장합니다.',detail:'브릿지, Arduino CLI, AVR 보드 지원 및 기본 라이브러리는 이미 포함되어 있습니다. CH340 드라이버를 설치하면 호환 UNO/Nano 보드를 연결할 수 있습니다. Windows 관리자 승인 창에서 예를 눌러 주세요.',buttons:['CH340 드라이버 설치','나중에'],defaultId:0,cancelId:1,noLink:true});
+  if(choice.response!==0)return;
+  const code=await invoke([]);
+  if(!window||window.isDestroyed())return;
+  if(code===0){await dialog.showMessageBox(window,{type:'info',message:'CH340 드라이버 설치 완료',detail:'USB 보드를 다시 연결하고 아두이노 연결 창에서 보드 다시 확인을 눌러 주세요.'});}
+  else if(code===3010){await dialog.showMessageBox(window,{type:'info',message:'CH340 드라이버 설치 완료',detail:'Windows를 다시 시작한 후 보드를 연결해 주세요.'});}
+  else throw Error('설치가 취소되었거나 실패했습니다. 관리자 권한 및 설치 로그를 확인하세요.');
+ }catch(error){if(window&&!window.isDestroyed())await dialog.showMessageBox(window,{type:'warning',message:'CH340 드라이버 준비 실패',detail:error.message+' 로그: %LOCALAPPDATA%/CubeLinkStarter/InstallLogs'});}
+}
+`;
+edit(path.join(root,'desktop','main.cjs'),s=>s.replace("const {randomBytes}=require('node:crypto');","const {randomBytes}=require('node:crypto');\nconst {spawn}=require('node:child_process');").replace("window.show();splash.destroy();splash=null;","window.show();splash.destroy();splash=null;\n if(process.platform==='win32' && !process.env.CUBELINK_SMOKE_FILE)void checkOptionalDrivers(resources);")+driverStartup);

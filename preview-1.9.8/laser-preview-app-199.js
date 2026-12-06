@@ -84,10 +84,17 @@ $('closeHelp').onclick=()=>$('helpDialog').close();$('monitorSource').onchange=s
 const liveChannel=new LiveChannel(text=>{if(!writer)throw Error('USB 연결 필요');return writer.write(new TextEncoder().encode(text))});
 const liveRunner=new LiveRunner({request:command=>liveChannel.request(command),log:line=>appendLog('hardware',line),onState:active=>{$('liveStart').disabled=active;$('liveStop').disabled=!active;$('send').disabled=active||!port;$('connection').textContent=active?'● 실제 보드 실행 중':'라이브 정지 · 보드 상태 확인';}});
 let preparingLive=false;
+// Reuse a single previously authorized port; never guess among multiple boards.
+async function selectAuthorizedSerial(){
+ let authorized=[];
+ try{authorized=await navigator.serial.getPorts()}catch(error){appendLog('hardware','USB 권한 조회: '+error.message)}
+ if(authorized.length===1)return authorized[0];
+ return navigator.serial.requestPort();
+}
 async function prepareDirectLive(){
  if(!port){
   if(!('serial' in navigator)||!window.isSecureContext)throw Error('실시간 실행은 Chrome/Edge 데스크톱 HTTPS에서 USB 연결이 필요합니다.');
-  const selected=await navigator.serial.requestPort();await openSerial(selected);
+  const selected=await selectAuthorizedSerial();await openSerial(selected);
  }else if(liveChannel.failed){
   const selected=await disconnect();if(!selected)throw Error('USB를 다시 연결하세요.');await openSerial(selected);
  }
@@ -120,7 +127,7 @@ function connectionUI(){ $('serialConnect').disabled=connecting||closing;$('seri
 async function disconnect(){await liveRunner.stop().catch(()=>{});liveChannel.close();if(closing)return null;const selected=port;closing=true;connectionUI();try{if(reader)await reader.cancel();if(writer){writer.releaseLock();writer=null}if(selected)await selected.close()}catch(err){appendLog('hardware','연결 종료: '+err.message)}finally{port=null;closing=false;connectionUI()}return selected}
 async function receive(activePort){const decoder=new TextDecoder();let pending='';try{reader=activePort.readable.getReader();while(true){const {value,done}=await reader.read();if(done)break;pending+=decoder.decode(value,{stream:true});const lines=pending.split(/\r?\n/);pending=lines.pop();lines.forEach(s=>{if(!liveChannel.accept(s))appendLog('hardware',s)});if(pending.length>4096){appendLog('hardware',pending);pending=''}}pending+=decoder.decode();if(pending)appendLog('hardware',pending)}catch(err){if(!closing)appendLog('hardware','수신 오류: '+err.message)}finally{reader?.releaseLock();reader=null;if(!closing)await disconnect()}}
 async function openSerial(selected,message='── 실제 USB 연결 · 9600 baud ──'){connecting=true;connectionUI();try{await selected.open({baudRate:9600});port=selected;liveChannel.failed=false;writer=port.writable.getWriter();$('monitorSource').value='hardware';appendLog('hardware',message);showLogs();receive(port);return true}catch(error){port=null;throw error}finally{connecting=false;connectionUI()}}
-$('serialConnect').onclick=async()=>{if(port){await disconnect();return}if(!('serial'in navigator)||!window.isSecureContext){toast('Web Serial은 데스크톱 Chrome의 HTTPS 또는 localhost가 필요합니다');return}try{await openSerial(await navigator.serial.requestPort())}catch(err){toast(err.name==='NotFoundError'?'포트 선택을 취소했습니다':'연결 실패: '+err.message)}};
+$('serialConnect').onclick=async()=>{if(port){await disconnect();return}if(!('serial'in navigator)||!window.isSecureContext){toast('Web Serial은 데스크톱 Chrome의 HTTPS 또는 localhost가 필요합니다');return}try{await openSerial(await selectAuthorizedSerial())}catch(err){toast(err.name==='NotFoundError'?'포트 선택을 취소했습니다':'연결 실패: '+err.message)}};
 $('sendForm').onsubmit=async e=>{e.preventDefault();if(liveRunner.task)return;if(!writer){toast('실제 USB를 먼저 연결하세요');return}const text=$('serialText').value;try{await writer.write(new TextEncoder().encode(text+'\n'));appendLog('hardware','> '+text);$('serialText').value=''}catch(err){toast('전송 실패: '+err.message)}};
 prepareMissions();initCircuitView();restore();initEditor();refreshParts=initParts({getProject:()=>project,getWorkspace:()=>workspace,baseToolbox:toolbox,onPartsChanged:()=>{diagramSignature='';updateCircuit()}});refreshParts();initLayout(workspace);render();showLesson();connectionUI();initAiMaker({getBoard:()=>project.board,applyProject:(next,mission)=>{autosave();stop();activeMission=mission;project=next;inputs=freshInputs();logs.sim=[];loadEditor();render();showLesson();autosave();appendLog('sim','── AI 기초 설계 적용 · '+lessons[mission].title+' ──')},toast});initHardwareUpload({getBoard:()=>project.board,stopLive:()=>liveRunner.stop(),getCode:()=>generate(project),getErrors:()=>errors(project),isSerialConnected:()=>Boolean(port),releaseSerial:disconnect,resumeSerial:async selected=>{await new Promise(resolve=>setTimeout(resolve,900));return openSerial(selected,'── 업로드 후 실제 USB 다시 연결 · 9600 baud ──')},selectHardwareMonitor:()=>{$('monitorSource').value='hardware';showLogs()},appendHardwareLog:line=>appendLog('hardware',line),toast});appendLog('sim','준비되었습니다. ▶ 시뮬레이션을 눌러 보세요.');
 

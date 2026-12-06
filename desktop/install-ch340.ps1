@@ -1,4 +1,4 @@
-param([switch]$Elevated)
+param([switch]$Elevated,[switch]$CheckOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $MyInvocation.MyCommand.Path
 $logDir=Join-Path $env:LOCALAPPDATA 'CubeLinkStarter\InstallLogs'
@@ -12,6 +12,7 @@ try {
   if($devices.Count -gt 0 -and $broken.Count -eq 0){exit 0}
   $installed=@(Get-ChildItem "$env:windir\System32\DriverStore\FileRepository" -Directory -Filter 'ch341ser.inf_*' -ErrorAction Stop)
   if($installed.Count -gt 0 -and $broken.Count -eq 0){exit 0}
+  if($CheckOnly){exit 10}
   if(-not $Elevated){
     $arg='-NoProfile -File "'+$PSCommandPath+'" -Elevated'
     $proc=Start-Process -FilePath "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arg -Verb RunAs -Wait -PassThru

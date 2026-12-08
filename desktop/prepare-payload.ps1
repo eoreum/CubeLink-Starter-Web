@@ -6,7 +6,13 @@ New-Item -ItemType Directory -Path $payloadRoot,(Join-Path $desktopRoot 'ui'),(J
 Get-ChildItem -LiteralPath $repositoryRoot -File | Where-Object {$_.Extension -in @('.js','.css','.html')} | Copy-Item -Destination (Join-Path $desktopRoot 'ui') -Force
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'vendor') -Destination (Join-Path $desktopRoot 'ui') -Recurse -Force
 New-Item -ItemType Directory -Path (Join-Path $desktopRoot 'bridge') -Force | Out-Null
-foreach($name in @('server.mjs','probe-firmware.ps1','firmware','README.md')){Copy-Item -LiteralPath (Join-Path $repositoryRoot "bridge/$name") -Destination (Join-Path $desktopRoot 'bridge') -Recurse -Force}
+foreach($name in @('server.mjs','firmware','README.md')){Copy-Item -LiteralPath (Join-Path $repositoryRoot "bridge/$name") -Destination (Join-Path $desktopRoot 'bridge') -Recurse -Force}
+$framework=Join-Path $env:windir 'Microsoft.NET/Framework64/v4.0.30319'
+$probe=Join-Path $desktopRoot 'bridge/ProbeFirmware.exe'
+& (Join-Path $framework 'csc.exe') /nologo /optimize+ /target:exe "/out:$probe" /reference:System.Web.Extensions.dll (Join-Path $desktopRoot 'ProbeFirmware.cs')
+if($LASTEXITCODE){throw 'Native firmware probe compilation failed'}
+& $probe 'invalid'
+if($LASTEXITCODE -ne 2){throw 'Native probe did not reject an invalid port'}
 Copy-Item -LiteralPath (Join-Path $repositoryRoot 'THIRD_PARTY_NOTICES.md'),(Join-Path $repositoryRoot 'vendor/LICENSE') -Destination (Join-Path $desktopRoot 'LICENSES') -Force
 $release=Invoke-RestMethod -Uri 'https://api.github.com/repos/arduino/arduino-cli/releases/latest' -Headers @{'User-Agent'='CubeLink-Starter-Desktop'}
 $asset=$release.assets | Where-Object {$_.name -match 'Windows_64bit.zip$'} | Select-Object -First 1

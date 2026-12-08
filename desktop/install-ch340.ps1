@@ -9,9 +9,7 @@ function Get-CH340 {
 try {
   $devices=Get-CH340
   $broken=@($devices | Where-Object {$_.ConfigManagerErrorCode -eq 28})
-  if($devices.Count -gt 0 -and $broken.Count -eq 0){exit 0}
-  $installed=@(Get-ChildItem "$env:windir\System32\DriverStore\FileRepository" -Directory -Filter 'ch341ser.inf_*' -ErrorAction Stop)
-  if($installed.Count -gt 0 -and $broken.Count -eq 0){exit 0}
+  if($broken.Count -eq 0){exit 0}
   if($CheckOnly){exit 10}
   if(-not $Elevated){
     $arg='-NoProfile -File "'+$PSCommandPath+'" -Elevated'

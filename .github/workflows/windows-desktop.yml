@@ -1,8 +1,8 @@
 name: Build Windows Desktop
-# v1.9.10 candidate: verify versioned installer hash and artifact path
+# v1.9.11 candidate: verify versioned installer hash and artifact path
 on:
   push:
-    branches: ['desktop/offline-1.9.10-20261206']
+    branches: ['desktop/offline-1.9.11']
     paths: ['desktop/**', '.github/workflows/windows-desktop.yml']
   workflow_dispatch:
 permissions:
@@ -27,8 +27,11 @@ jobs:
         with:
           ref: a7aed14a16ec0033ec04aedb03ddaf3bcf291975
           path: web199
-      - name: Assemble pinned v1.9.10 sources
-        run: node desktop/prepare-v199.cjs
+      - name: Assemble pinned v1.9.11 sources
+        run: |
+          node desktop/prepare-v199.cjs
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          node desktop/prepare-v1911.cjs
       - name: Prepare offline Arduino tools and classroom UI
         shell: pwsh
         run: |
@@ -50,7 +53,7 @@ jobs:
           node --test desktop/tests.test.cjs desktop/local-ai.test.cjs
           if($LASTEXITCODE){throw 'Desktop tests failed'}
           $env:CUBELINK_BRIDGE_E2E='1'
-          node --test tests/*.test.mjs
+          node --test tests/*.test.mjs desktop/firmware-v1911.test.mjs
           if($LASTEXITCODE){throw 'Classroom tests failed'}
       - name: Build offline Windows installer
         shell: pwsh
@@ -59,14 +62,14 @@ jobs:
           if($LASTEXITCODE){throw 'npm install failed'}
           node desktop/node_modules/electron-builder/cli.js --projectDir desktop --win nsis --x64 --publish never --config.directories.output=D:/cubelink-build
           if($LASTEXITCODE){throw 'Installer build failed'}
-          Get-FileHash D:/cubelink-build/CubeLinkStarterSetup-1.9.10-x64.exe -Algorithm SHA256 | Format-List | Out-File D:/cubelink-build/SHA256.txt
+          Get-FileHash D:/cubelink-build/CubeLinkStarterSetup-1.9.11-x64.exe -Algorithm SHA256 | Format-List | Out-File D:/cubelink-build/SHA256.txt
       - name: Install Windows EXE and verify classroom UI
         shell: pwsh
         run: |
           $env:CUBELINK_TEST_PROFILE='D:/cubelink-smoke-profile'
           $env:CUBELINK_SMOKE_FILE='D:/cubelink-build/smoke.json'
           $env:CUBELINK_AI_SMOKE='1'
-          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.10-x64.exe'
+          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.11-x64.exe'
           $install=Start-Process $installer -ArgumentList '/S /D=D:\cubelink-installed' -WindowStyle Hidden -Wait -PassThru
           if($install.ExitCode -ne 0){throw "Installer failed: $($install.ExitCode)"}
           $process=Start-Process 'D:/cubelink-installed/CubeLink Starter.exe' -WindowStyle Hidden -PassThru
@@ -75,6 +78,7 @@ jobs:
           $result=Get-Content $env:CUBELINK_SMOKE_FILE -Raw | ConvertFrom-Json
           Get-Content $env:CUBELINK_SMOKE_FILE -Raw
           if(-not $result.state.desktop -or $result.state.missions -ne 19 -or -not $result.classroom.passed -or -not $result.health.cliAvailable){throw 'Packaged app health failed'}
+          if(-not (Test-Path 'D:/cubelink-installed/resources/bridge/ProbeFirmware.exe')){throw 'Native firmware probe missing'}
           if(-not (Get-ChildItem 'D:/cubelink-installed/resources/ch340' -Recurse -Filter CH341SER.INF)){throw 'Bundled CH340 driver missing'}
           if(-not (Test-Path 'D:/cubelink-installed/resources/ch340/install-ch340.ps1')){throw 'CH340 installer missing'}
           if(-not $result.ai.ready -or -not $result.ai.text){throw 'Local AI inference failed'}
@@ -82,25 +86,25 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: CubeLink-Starter-Windows-1.9.10
+          name: CubeLink-Starter-Windows-1.9.11
           path: |
-            D:/cubelink-build/CubeLinkStarterSetup-1.9.10-x64.exe
+            D:/cubelink-build/CubeLinkStarterSetup-1.9.11-x64.exe
             D:/cubelink-build/SHA256.txt
             D:/cubelink-build/smoke.json
           compression-level: 0
           retention-days: 30
 
 
-      - name: Publish v1.9.10 direct-download installer
-        if: success() && github.ref == 'refs/heads/desktop/offline-1.9.10-20261206' && github.event_name == 'push'
+      - name: Publish v1.9.11 direct-download installer
+        if: success() && github.ref == 'refs/heads/desktop/offline-1.9.11' && github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag='desktop-v1.9.10'
-          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.10-x64.exe'
+          $tag='desktop-v1.9.11'
+          $installer='D:/cubelink-build/CubeLinkStarterSetup-1.9.11-x64.exe'
           if(-not (Test-Path -LiteralPath $installer)){throw 'Installer missing'}
           gh release view $tag --repo ${{ github.repository }} *> $null
           if($LASTEXITCODE -eq 0){throw 'Release tag already exists; refusing to overwrite'}
-          gh release create $tag $installer D:/cubelink-build/SHA256.txt --repo ${{ github.repository }} --target ${{ github.sha }} --title "CubeLink Starter Windows v1.9.10" --notes "Windows x64 offline installer candidate with embedded bridge, signed CH340 driver package and Arduino tools. CH340 physical installation is not hardware-tested. Automated checks passed. D12 output is for LED substitute testing; physical Arduino and laser hardware were not tested. Local AI model may require an initial download. Unsigned installer."
+          gh release create $tag $installer D:/cubelink-build/SHA256.txt --repo ${{ github.repository }} --target ${{ github.sha }} --title "CubeLink Starter Windows v1.9.11" --notes "Windows x64 offline installer candidate with embedded bridge, signed CH340 driver package and Arduino tools. CH340 physical installation is not hardware-tested. Automated checks passed. D12 output is for LED substitute testing; physical Arduino and laser hardware were not tested. Local AI model may require an initial download. Unsigned installer."
           if($LASTEXITCODE){throw 'GitHub release publication failed'}

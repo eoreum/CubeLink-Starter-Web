@@ -6,7 +6,7 @@ function edit(file, transform) {
  const filename = path.join(root, file);
  const original = fs.readFileSync(filename, 'utf8').replace(/\r\n/g, '\n');
  const updated = transform(original);
- if (updated === original) throw Error('v1.9.11 source did not match: ' + file);
+ if (updated === original) throw Error('v1.9.12 source did not match: ' + file);
  fs.writeFileSync(filename, updated);
 }
 
@@ -14,7 +14,7 @@ fs.copyFileSync(path.join(root, 'web199/preview-1.9.8/bridge-windows/ProbeFirmwa
  path.join(__dirname, 'ProbeFirmware.cs'));
 
 for (const file of ['desktop/package.json', 'desktop/package-lock.json', 'desktop/preload.cjs', 'desktop/prepare-ui.cjs', 'index.html']) {
- edit(file, source => source.replaceAll('1.9.10', '1.9.11').replaceAll('desktop1910', 'desktop1911'));
+ edit(file, source => source.replaceAll('1.9.10', '1.9.12').replaceAll('desktop1910', 'desktop1912'));
 }
 edit('desktop/package.json', source => source.replace('"probe-firmware.ps1"', '"ProbeFirmware.exe"'));
 edit('desktop/main.cjs', source => source
@@ -33,6 +33,23 @@ edit('app.js', source => source
  .replace('async function prepareDirectLive(){', "function requiresLaserFirmware(){\n return workspace.getAllBlocks(false).some(block=>['starter_laser_setup','starter_laser_preview'].includes(block.type)&&block.isEnabled()&&block.getRootBlock().type==='starter_root');\n}\nasync function prepareDirectLive(){")
  .replace("if(![`CL:LIVE:${LIVE_VERSION}`,'CL:LIVE:1.2.0-dual1'].includes(version))", "if(!['CL:LIVE:1.1.0',`CL:LIVE:${LIVE_VERSION}`,'CL:LIVE:1.2.0-dual1'].includes(version))")
  .replace('await prepareDirectLive()', "const version=await prepareDirectLive();if(requiresLaserFirmware()&&version!=='CL:LIVE:1.2.0-dual1')throw Error('레이저 전용 라이브 펌웨어가 필요합니다.')")
+ .replace('async function prepareDirectLive(){', 'let dualSerial=false;\nasync function prepareDirectLive(){')
+ .replace(' return version;', " dualSerial=version==='CL:LIVE:1.2.0-dual1';\n return version;")
+ .replace('async function disconnect(){await liveRunner.stop().catch(()=>{});liveChannel.close();if(closing)return null;const selected=port;closing=true;connectionUI();try{',
+ `async function disconnect({handOff=false}={}){
+ if(closing)return null;
+ const selected=port;
+ closing=true;connectionUI();
+ try{
+  await liveRunner.stop().catch(()=>{});
+  if(handOff&&dualSerial&&!liveChannel.failed){
+   try{
+    if(await liveChannel.request('CL:MANUAL')!=='CL:OK')throw Error('수동 모드 응답을 확인하지 못했습니다.');
+    appendLog('hardware','두 가변저항을 중앙에 맞추면 수동 모드가 시작됩니다.');
+   }catch(error){appendLog('hardware','수동 모드 전환 실패: '+error.message);toast('수동 모드 전환을 확인하지 못했습니다.')}
+  }
+  dualSerial=false;liveChannel.close();`)
+ .replace('if(port){await disconnect();return}', 'if(port){await disconnect({handOff:true});return}')
  .replace('initHardwareUpload({getBoard:', 'initHardwareUpload({requiresLaserFirmware,getBoard:'));
 edit('live-runner.js', source => source
  .replace("if(![`CL:LIVE:${LIVE_VERSION}`,'CL:LIVE:1.2.0-dual1'].includes(version))", "if(!['CL:LIVE:1.1.0',`CL:LIVE:${LIVE_VERSION}`,'CL:LIVE:1.2.0-dual1'].includes(version))")
